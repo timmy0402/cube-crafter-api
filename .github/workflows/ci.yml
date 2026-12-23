@@ -95,8 +95,9 @@ jobs:
     env:
       LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
       LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+      ACME_EMAIL: ${{ secrets.ACME_EMAIL }}
     steps:
-      - uses: actions/checkout@v7 # for deploy/lightsail/deploy.sh
+      - uses: actions/checkout@v7 # for deploy/lightsail
 
       - uses: actions/download-artifact@v8
         with:
@@ -111,7 +112,7 @@ jobs:
           SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           HOST_KEY: ${{ secrets.LIGHTSAIL_HOST_KEY }}
         run: |
-          for name in LIGHTSAIL_HOST LIGHTSAIL_USER SSH_KEY HOST_KEY; do
+          for name in LIGHTSAIL_HOST LIGHTSAIL_USER SSH_KEY HOST_KEY ACME_EMAIL; do
             if [ -z "${!name}" ]; then
               echo "A secret of the production environment is empty (${name})."
               exit 1
@@ -148,3 +149,18 @@ jobs:
 
       - name: Deploy
         run: ssh lightsail bash -s -- "$GITHUB_SHA" < deploy/lightsail/deploy.sh
+
+      # Traefik picks up new routes and limits from the copied folder by itself.
+      # up.sh starts it, or restarts it if its own options changed.
+      - name: Traefik
+        shell: bash
+        run: |
+          scp -r deploy/lightsail/traefik lightsail:
+          ssh lightsail bash traefik/up.sh "$(printf '%q' "$ACME_EMAIL")"
+
+      # From outside, as clients see it: DNS, firewall, certificate and routes.
+      # The first certificate takes a while, hence the retries.
+      - name: Public address answers
+        run: |
+          curl -fsS --connect-timeout 5 --max-time 10 --retry 12 --retry-delay 5 --retry-all-errors \
+            https://api.cubecrafter.app/v1/puzzles

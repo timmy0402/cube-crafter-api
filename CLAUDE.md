@@ -49,5 +49,5 @@ A push to `master` runs CI, which sends the image to a Lightsail instance over S
 
 - The instance also runs the Go bot and its database. The container's memory and CPU limits protect them, and the API must not join the database's Docker network (`cubecrafter`); its own is `cubecrafter-api`.
 - The container name `cube-crafter-api` is the address Traefik uses, and the one the Go bot is to use once it moves off the Azure Function (as of December 2026, both bots still call that).
-- **CI doesn't deploy Traefik.** Changes in `deploy/lightsail/traefik/` have to be copied to the instance by hand (see `up.sh`).
+- CI also copies `deploy/lightsail/traefik/` to the instance. Traefik reloads `dynamic.yml` (routes, limits) by itself; `up.sh` restarts it only when its own options change.
 - Traefik's `inFlightReq` counts all clients together unless `sourceCriterion` is set, so keep it.

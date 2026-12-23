@@ -51,7 +51,7 @@ Each feature has its own package under `cubecrafter.app.cubecrafterapi`. To offe
 
 ## Deployment
 
-A push to `master` that passes CI is deployed to the Lightsail instance (`.github/workflows/ci.yml`, `deploy/lightsail/deploy.sh`). If the new version doesn't become healthy, the old one is started again.
+A push to `master` that passes CI is deployed to the Lightsail instance (`.github/workflows/ci.yml`, `deploy/lightsail/deploy.sh`). If the new version doesn't become healthy, the old one is started again. The same job sets up Traefik and checks that the public address answers.
 
 ```
 internet ── 443 ── traefik ──┐
@@ -65,5 +65,4 @@ One-time setup:
 
 1. Check the instance has about 400 MB of memory free (`free -m`) and nothing on ports 80 and 443 (`sudo ss -ltnp`).
 2. Open ports 80 and 443 in the Lightsail firewall, and point a DNS `A` record for `api.cubecrafter.app` to the instance's static IP.
-3. In the GitHub repository, create an environment named `production` with the secrets `LIGHTSAIL_HOST`, `LIGHTSAIL_USER`, `LIGHTSAIL_SSH_KEY` and `LIGHTSAIL_HOST_KEY`.
-4. Start Traefik: see `deploy/lightsail/traefik/up.sh`.
+3. In the GitHub repository, create an environment named `production` with the secrets `LIGHTSAIL_HOST`, `LIGHTSAIL_USER`, `LIGHTSAIL_SSH_KEY`, `LIGHTSAIL_HOST_KEY` and `ACME_EMAIL` (for the Let's Encrypt account).
