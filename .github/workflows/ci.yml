@@ -1,12 +1,12 @@
 name: CI
 
-# Every push and pull request is checked. A push to main that passes is then
+# Every push and pull request is checked. A push to master that passes is then
 # deployed to the Lightsail instance.
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -64,14 +64,14 @@ jobs:
           curl -fsS -o minx.png "http://localhost:8080$link"
           file minx.png | tee /dev/stderr | grep -q 'PNG image data'
 
-      # Only a push to main deploys, so only then is the image kept.
+      # Only a push to master deploys, so only then is the image kept.
       - name: Save image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         shell: bash # pipefail: a failed docker save must not upload an empty file
         run: docker save "cube-crafter-api:${GITHUB_SHA}" | gzip > image.tar.gz
 
       - name: Upload image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v7
         with:
           name: image
@@ -82,7 +82,7 @@ jobs:
   deploy:
     name: Deploy to Lightsail
     needs: [test, image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The secrets below belong to this environment, so only this job can read

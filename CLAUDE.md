@@ -45,7 +45,7 @@ Spring Boot 4 moved some packages: `AutoConfigureMockMvc` is in `org.springframe
 
 ## Deployment
 
-A push to `main` runs CI, which sends the image to a Lightsail instance over SSH and runs `deploy/lightsail/deploy.sh` there. That script goes back to the previous container if the new one doesn't become healthy.
+A push to `master` runs CI, which sends the image to a Lightsail instance over SSH and runs `deploy/lightsail/deploy.sh` there. That script goes back to the previous container if the new one doesn't become healthy.
 
 - The instance also runs the Go bot and its database. The container's memory and CPU limits protect them, and the API must not join the database's Docker network (`cubecrafter`); its own is `cubecrafter-api`.
 - The container name `cube-crafter-api` is the address Traefik uses, and the one the Go bot is to use once it moves off the Azure Function (as of December 2026, both bots still call that).

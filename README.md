@@ -51,7 +51,7 @@ Each feature has its own package under `cubecrafter.app.cubecrafterapi`. To offe
 
 ## Deployment
 
-A push to `main` that passes CI is deployed to the Lightsail instance (`.github/workflows/ci.yml`, `deploy/lightsail/deploy.sh`). If the new version doesn't become healthy, the old one is started again.
+A push to `master` that passes CI is deployed to the Lightsail instance (`.github/workflows/ci.yml`, `deploy/lightsail/deploy.sh`). If the new version doesn't become healthy, the old one is started again.
 
 ```
 internet ── 443 ── traefik ──┐
