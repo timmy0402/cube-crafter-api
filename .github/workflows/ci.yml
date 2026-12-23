@@ -1,0 +1,150 @@
+name: CI
+
+# Every push and pull request is checked. A push to main that passes is then
+# deployed to the Lightsail instance.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit cancels a pull request's run, but never a push's: that could
+# stop a deploy halfway.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Test
+        run: ./gradlew build --console=plain
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: build/reports/tests/test
+
+  image:
+    name: Build image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: docker build -t "cube-crafter-api:${GITHUB_SHA}" .
+
+      # Follows the link to a megaminx picture. It contains text, so drawing it
+      # fails if the image has no fonts, which the tests above can't notice.
+      - name: Image starts and draws a megaminx
+        shell: bash
+        run: |
+          docker run -d --name api --memory 512m --cpus 1 -p 8080:8080 "cube-crafter-api:${GITHUB_SHA}"
+          trap 'docker logs api' ERR
+          timeout 90 bash -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" api)" = healthy ]; do sleep 1; done'
+          link=$(curl -fsS http://localhost:8080/v1/puzzles/minx/scrambles | jq -r '.scrambles[0].images.png')
+          curl -fsS -o minx.png "http://localhost:8080$link"
+          file minx.png | tee /dev/stderr | grep -q 'PNG image data'
+
+      # Only a push to main deploys, so only then is the image kept.
+      - name: Save image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash # pipefail: a failed docker save must not upload an empty file
+        run: docker save "cube-crafter-api:${GITHUB_SHA}" | gzip > image.tar.gz
+
+      - name: Upload image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+          compression-level: 0 # already gzipped
+
+  deploy:
+    name: Deploy to Lightsail
+    needs: [test, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The secrets below belong to this environment, so only this job can read
+    # them.
+    environment: production
+    # One deploy at a time, and a deploy is never cancelled: a newer one waits.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+      LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+    steps:
+      - uses: actions/checkout@v7 # for deploy/lightsail/deploy.sh
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+
+      # The same setup as the bot's CI. The host key is pinned from the
+      # instance's own /etc/ssh/ssh_host_ed25519_key.pub, so a different server
+      # is refused before the key is offered.
+      - name: Set up SSH
+        shell: bash # pipefail, and ${!name} below
+        env:
+          SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          HOST_KEY: ${{ secrets.LIGHTSAIL_HOST_KEY }}
+        run: |
+          for name in LIGHTSAIL_HOST LIGHTSAIL_USER SSH_KEY HOST_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "A secret of the production environment is empty (${name})."
+              exit 1
+            fi
+          done
+          install -m 700 -d ~/.ssh
+          # The key is rebuilt from its base64 body, rewrapped at 70 columns:
+          # copying it out of a web terminal can add spaces or carriage
+          # returns, or join its lines, and ssh then refuses the file.
+          begin='-----BEGIN OPENSSH PRIVATE KEY-----'
+          end='-----END OPENSSH PRIVATE KEY-----'
+          body=$(printf '%s' "$SSH_KEY" | sed -e "s/$begin//" -e "s/$end//" | tr -d ' \t\r\n')
+          printf '%s\n' "$begin" "$(fold -w 70 <<<"$body")" "$end" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if ! ssh-keygen -y -P '' -f ~/.ssh/deploy_key > ~/.ssh/deploy_key.pub; then
+            echo "LIGHTSAIL_SSH_KEY isn't a usable OpenSSH private key: paste the whole of the key file, BEGIN and END lines included."
+            exit 1
+          fi
+          printf '%s %s\n' "$LIGHTSAIL_HOST" "$HOST_KEY" | tr -d '\r' > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host lightsail
+            HostName $LIGHTSAIL_HOST
+            User $LIGHTSAIL_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 15
+            ServerAliveInterval 15
+          EOF
+
+      - name: Send image
+        run: ssh lightsail 'gunzip | docker load' < image.tar.gz
+
+      - name: Deploy
+        run: ssh lightsail bash -s -- "$GITHUB_SHA" < deploy/lightsail/deploy.sh

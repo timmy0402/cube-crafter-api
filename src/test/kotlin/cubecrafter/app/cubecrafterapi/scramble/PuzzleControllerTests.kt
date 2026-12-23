@@ -1,0 +1,159 @@
+package cubecrafter.app.cubecrafterapi.scramble
+
+import com.jayway.jsonpath.JsonPath
+import org.hamcrest.Matchers.containsString
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.EnumSource
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import java.awt.image.BufferedImage
+import java.net.URI
+import javax.imageio.ImageIO
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class PuzzleControllerTests(
+    @Autowired private val mockMvc: MockMvc,
+    @Autowired private val scrambleService: ScrambleService,
+) {
+    @Test
+    fun `lists the puzzles by WCA event ID`() {
+        mockMvc.get("/v1/puzzles").andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(11) }
+            jsonPath("$[?(@.id == '333')].name") { value("3x3x3 Cube") }
+            jsonPath("$[?(@.id == 'minx')].name") { value("Megaminx") }
+        }
+    }
+
+    /** Follows the links as given, so it also proves that they are encoded correctly. */
+    @ParameterizedTest
+    @EnumSource(Puzzle::class)
+    fun `every puzzle gives a scramble whose links show its picture`(puzzle: Puzzle) {
+        val body = mockMvc.get("/v1/puzzles/${puzzle.id}/scrambles").andExpect {
+            status { isOk() }
+            header { string("Cache-Control", "no-store") }
+            jsonPath("$.puzzle") { value(puzzle.id) }
+            jsonPath("$.scrambles.length()") { value(1) }
+        }.andReturn().response.contentAsString
+        val scramble = JsonPath.read<String>(body, "$.scrambles[0].scramble")
+        assertTrue(scramble.isNotBlank())
+
+        val svg = mockMvc.get(URI(JsonPath.read(body, "$.scrambles[0].images.svg"))).andExpect {
+            status { isOk() }
+            content { contentTypeCompatibleWith("image/svg+xml") }
+            header { string("Cache-Control", containsString("immutable")) }
+        }.andReturn().response.contentAsString
+        assertEquals(scrambleService.drawSvg(puzzle, scramble), svg)
+
+        val png = png(JsonPath.read(body, "$.scrambles[0].images.png"))
+        assertTrue(png.width >= 50 && png.height >= 50, "${png.width}x${png.height}")
+    }
+
+    @ParameterizedTest
+    @EnumSource(Puzzle::class)
+    fun `every puzzle's picture is drawn at the width asked for`(puzzle: Puzzle) {
+        val natural = png("/v1/puzzles/${puzzle.id}/image.png?scramble=")
+        val wide = png("/v1/puzzles/${puzzle.id}/image.png?scramble=&width=500")
+
+        assertEquals(500, wide.width)
+        assertEquals(natural.height * 500.0 / natural.width, wide.height.toDouble(), 5.0)
+        assertTrue(wide.distinctColours() > 3, "the picture is blank")
+    }
+
+    @Test
+    fun `gives as many different scrambles as asked for`() {
+        val body = mockMvc.get("/v1/puzzles/222/scrambles?count=25").andExpect { status { isOk() } }
+            .andReturn().response.contentAsString
+        val scrambles = JsonPath.read<List<String>>(body, "$.scrambles[*].scramble")
+
+        assertEquals(25, scrambles.size)
+        assertEquals(25, scrambles.toSet().size)
+    }
+
+    @Test
+    fun `puzzle IDs ignore case`() {
+        mockMvc.get("/v1/puzzles/MINX/scrambles").andExpect {
+            status { isOk() }
+            jsonPath("$.puzzle") { value("minx") }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "/v1/puzzles/foo/scrambles,                      404, Unknown puzzle",
+        "/v1/puzzles/THREE/image.svg?scramble=R,         404, Unknown puzzle",
+        "/v1/puzzles/foo/image.png?scramble=R,           404, Unknown puzzle",
+        "/v1/puzzles/333/scrambles?count=0,              400, count must be between 1 and 25",
+        "/v1/puzzles/333/scrambles?count=26,             400, count must be between 1 and 25",
+        "/v1/puzzles/333/scrambles?count=abc,            400, count",
+        "/v1/puzzles/333/image.svg,                      400, scramble",
+        "/v1/puzzles/333/image.svg?scramble=garbage,     400, Not a valid 3x3x3 Cube scramble",
+        "/v1/puzzles/sq1/image.png?scramble=garbage,     400, Not a valid Square-1 scramble",
+        "/v1/puzzles/333/image.png?scramble=R&width=49,  400, width must be between 50 and 1000",
+        "/v1/puzzles/333/image.png?scramble=R&width=1001,400, width must be between 50 and 1000",
+    )
+    fun `a wrong request gets a problem that says what is wrong`(url: String, status: Int, detail: String) {
+        // An <img> tag asks for images only: the problem must still come back as JSON.
+        val accepts = if ("/image." in url) listOf(MediaType.ALL_VALUE, "image/*") else listOf(MediaType.ALL_VALUE)
+        for (accept in accepts) {
+            mockMvc.get(URI(url)) { header("Accept", accept) }.andExpect {
+                status { isEqualTo(status) }
+                content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
+                jsonPath("$.status") { value(status) }
+                jsonPath("$.detail") { value(containsString(detail)) }
+            }
+        }
+    }
+
+    @Test
+    fun `a scramble longer than any real one is refused`() {
+        mockMvc.get("/v1/puzzles/333/image.svg?scramble=${"R".repeat(1001)}").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.detail") { value("scramble must be at most 1000 characters") }
+        }
+    }
+
+    @Test
+    fun `any website may call the API`() {
+        mockMvc.get("/v1/puzzles") { header("Origin", "https://example.com") }.andExpect {
+            status { isOk() }
+            header { string("Access-Control-Allow-Origin", "*") }
+        }
+    }
+
+    @Test
+    fun `only health is exposed of the actuator`() {
+        mockMvc.get("/actuator/health").andExpect { status { isOk() } }
+        mockMvc.get("/actuator/env").andExpect { status { isNotFound() } }
+    }
+
+    @Test
+    fun `the OpenAPI description lists every endpoint`() {
+        mockMvc.get("/v3/api-docs").andExpect {
+            status { isOk() }
+            jsonPath("$.paths.length()") { value(4) }
+        }
+    }
+
+    private fun png(url: String): BufferedImage {
+        val bytes = mockMvc.get(URI(url)).andExpect {
+            status { isOk() }
+            content { contentType(MediaType.IMAGE_PNG) }
+            header { string("Cache-Control", containsString("immutable")) }
+        }.andReturn().response.contentAsByteArray
+        return assertNotNull(ImageIO.read(bytes.inputStream()), "not a readable PNG")
+    }
+
+    private fun BufferedImage.distinctColours(): Int =
+        (0 until width).flatMap { x -> (0 until height).map { y -> getRGB(x, y) } }.toSet().size
+}

@@ -1,0 +1,36 @@
+# What Traefik lets through to the API. Traefik reloads this file when it changes.
+http:
+  routers:
+    api:
+      # Nothing else is reachable from outside: not /actuator, for one.
+      rule: Host(`api.cubecrafter.app`) && (PathPrefix(`/v1/`) || Path(`/docs`) || PathPrefix(`/swagger-ui/`) || PathPrefix(`/v3/api-docs`))
+      entryPoints: [websecure]
+      middlewares: [rate, concurrency]
+      service: api
+      tls:
+        certResolver: letsencrypt
+
+  middlewares:
+    # Scrambles are CPU work, and the bot shares this machine. Both limits
+    # answer 429, and both count per client address (per /64 for IPv6).
+    rate:
+      rateLimit:
+        average: 60
+        period: 1m
+        burst: 30
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
+    concurrency:
+      inFlightReq:
+        amount: 4
+        # Without this, all clients together would share the 4.
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
+
+  services:
+    api:
+      loadBalancer:
+        servers:
+          - url: http://cube-crafter-api:8080

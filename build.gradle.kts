@@ -20,9 +20,16 @@ repositories {
 }
 
 dependencies {
-    implementation("org.springframework.boot:spring-boot-starter")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    implementation("tools.jackson.module:jackson-module-kotlin")
+    implementation("org.worldcubeassociation.tnoodle:lib-scrambles:0.20.2")
+    implementation("org.apache.xmlgraphics:batik-transcoder:1.20")
+    // The transcoder finds its PNG encoder here at runtime.
+    runtimeOnly("org.apache.xmlgraphics:batik-codec:1.20")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
