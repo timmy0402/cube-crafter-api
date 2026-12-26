@@ -38,7 +38,7 @@ In `scramble/`, `PuzzleController` owns everything about HTTP: limits, error sta
 - **Keep virtual threads off and the Tomcat thread count low.** TNoodle keeps a costly solver per thread, and scrambles are CPU work: a 3x3 one takes about 200 ms by design. That is also why `count` stops at 25.
 - **A path outside `/v1/` isn't reachable in production** until it is added to the router rule in `deploy/lightsail/traefik/dynamic.yml`. CORS (`WebConfig`) and the OpenAPI description (`springdoc.paths-to-match`) cover only `/v1/**` too.
 - **The runtime image needs fonts**, because megaminx pictures contain text. Don't switch it to Alpine or distroless. The unit tests can't catch this; CI draws a megaminx inside the image.
-- **Adding an endpoint or puzzle** changes the counts asserted in `PuzzleControllerTests` (4 paths, 11 puzzles) and the tables in `README.md`.
+- **Adding an endpoint or puzzle** changes the counts asserted in `PuzzleControllerTests` (4 paths, 12 puzzles) and the tables in `README.md`.
 - **Tests run concurrently** in one application context (`src/test/resources/junit-platform.properties`), so they must not change shared state.
 
 Spring Boot 4 moved some packages: `AutoConfigureMockMvc` is in `org.springframework.boot.webmvc.test.autoconfigure`, and Jackson 3 is `tools.jackson`.

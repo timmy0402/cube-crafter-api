@@ -13,7 +13,7 @@ Base URL: `https://api.cubecrafter.app`. No key is needed. Interactive documenta
 | `GET /v1/puzzles/{id}/image.svg?scramble=…` | A picture of the scrambled puzzle |
 | `GET /v1/puzzles/{id}/image.png?scramble=…&width=500` | The same as PNG. `width` (50–1000) is optional |
 
-`{id}` is a WCA event ID: `222`, `333`, `444`, `555`, `666`, `777`, `minx`, `pyram`, `sq1`, `skewb` or `clock`.
+`{id}` is a WCA event ID: `222`, `333`, `444`, `555`, `666`, `777`, `minx`, `pyram`, `sq1`, `skewb`, `clock` or `fto` (Face Turning Octahedron, an official event from January 2027).
 
 ```sh
 curl "https://api.cubecrafter.app/v1/puzzles/333/scrambles"

@@ -29,7 +29,7 @@ class PuzzleControllerTests(
     fun `lists the puzzles by WCA event ID`() {
         mockMvc.get("/v1/puzzles").andExpect {
             status { isOk() }
-            jsonPath("$.length()") { value(11) }
+            jsonPath("$.length()") { value(12) }
             jsonPath("$[?(@.id == '333')].name") { value("3x3x3 Cube") }
             jsonPath("$[?(@.id == 'minx')].name") { value("Megaminx") }
         }

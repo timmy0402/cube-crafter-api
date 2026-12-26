@@ -20,6 +20,7 @@ enum class Puzzle(val id: String, val displayName: String, val registry: PuzzleR
     SQUARE_ONE("sq1", "Square-1", PuzzleRegistry.SQ1),
     SKEWB("skewb", "Skewb", PuzzleRegistry.SKEWB),
     CLOCK("clock", "Clock", PuzzleRegistry.CLOCK),
+    FTO("fto", "Face Turning Octahedron", PuzzleRegistry.FTO),
     ;
 
     companion object {
