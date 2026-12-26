@@ -3,10 +3,14 @@ package cubecrafter.app.cubecrafterapi.scramble
 import org.worldcubeassociation.tnoodle.scrambles.PuzzleRegistry
 
 /**
- * The puzzles the API offers. [id] is the WCA event ID, used in URLs.
+ * The WCA events the API offers scrambles for. [id] is the WCA event ID, used
+ * in URLs, and [displayName] the WCA's name for the event.
  *
- * Listed by hand rather than taken from [PuzzleRegistry], which also holds
- * variants we don't offer, such as a faster, non-WCA 4x4 scrambler.
+ * Several events share a puzzle but not always its scrambles: blindfolded ones
+ * end in a random orientation, and fewest moves ones start and end with R' U' F.
+ *
+ * Listed by hand rather than taken from [PuzzleRegistry], which knows puzzles
+ * and not events, and has a faster, non-WCA 4x4 scrambler we don't offer.
  */
 enum class Puzzle(val id: String, val displayName: String, val registry: PuzzleRegistry) {
     TWO("222", "2x2x2 Cube", PuzzleRegistry.TWO),
@@ -20,6 +24,14 @@ enum class Puzzle(val id: String, val displayName: String, val registry: PuzzleR
     SQUARE_ONE("sq1", "Square-1", PuzzleRegistry.SQ1),
     SKEWB("skewb", "Skewb", PuzzleRegistry.SKEWB),
     CLOCK("clock", "Clock", PuzzleRegistry.CLOCK),
+    THREE_BLINDFOLDED("333bf", "3x3x3 Blindfolded", PuzzleRegistry.THREE_NI),
+    THREE_FEWEST_MOVES("333fm", "3x3x3 Fewest Moves", PuzzleRegistry.THREE_FM),
+    THREE_ONE_HANDED("333oh", "3x3x3 One-Handed", PuzzleRegistry.THREE),
+    FOUR_BLINDFOLDED("444bf", "4x4x4 Blindfolded", PuzzleRegistry.FOUR_NI),
+    FIVE_BLINDFOLDED("555bf", "5x5x5 Blindfolded", PuzzleRegistry.FIVE_NI),
+
+    /** One scramble is one cube of the attempt. */
+    THREE_MULTI_BLIND("333mbf", "3x3x3 Multi-Blind", PuzzleRegistry.THREE_NI),
     FTO("fto", "Face Turning Octahedron", PuzzleRegistry.FTO),
     ;
 

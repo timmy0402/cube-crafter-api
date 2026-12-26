@@ -29,9 +29,10 @@ class PuzzleControllerTests(
     fun `lists the puzzles by WCA event ID`() {
         mockMvc.get("/v1/puzzles").andExpect {
             status { isOk() }
-            jsonPath("$.length()") { value(12) }
+            jsonPath("$.length()") { value(18) }
             jsonPath("$[?(@.id == '333')].name") { value("3x3x3 Cube") }
             jsonPath("$[?(@.id == 'minx')].name") { value("Megaminx") }
+            jsonPath("$[?(@.id == '333mbf')].name") { value("3x3x3 Multi-Blind") }
         }
     }
 
@@ -78,6 +79,22 @@ class PuzzleControllerTests(
 
         assertEquals(25, scrambles.size)
         assertEquals(25, scrambles.toSet().size)
+    }
+
+    /** Only the turns that reorient the cube match [turn]. One scramble in 24 needs none, so five of them always have one. */
+    @ParameterizedTest
+    @CsvSource("333bf, [RUF]w", "333mbf, [RUF]w", "444bf, [xyz]", "555bf, 3[RUF]w")
+    fun `blindfolded scrambles end in a random orientation`(id: String, turn: String) {
+        val scrambles = scrambleService.generate(assertNotNull(Puzzle.fromId(id)), 5)
+
+        assertTrue(scrambles.any { Regex("$turn['2]?$").containsMatchIn(it) }, "$scrambles")
+    }
+
+    @Test
+    fun `fewest moves scrambles are padded as the WCA's are`() {
+        val scramble = scrambleService.generate(Puzzle.THREE_FEWEST_MOVES, 1).single()
+
+        assertTrue(scramble.startsWith("R' U' F ") && scramble.endsWith(" R' U' F"), scramble)
     }
 
     @Test

@@ -8,12 +8,12 @@ Base URL: `https://api.cubecrafter.app`. No key is needed. Interactive documenta
 
 | Endpoint | Returns |
 |---|---|
-| `GET /v1/puzzles` | The supported puzzles, as `[{"id": "333", "name": "3x3x3 Cube"}, …]` |
+| `GET /v1/puzzles` | The supported WCA events, as `[{"id": "333", "name": "3x3x3 Cube"}, …]` |
 | `GET /v1/puzzles/{id}/scrambles?count=1` | `count` (1–25) random scrambles, with links to their pictures |
 | `GET /v1/puzzles/{id}/image.svg?scramble=…` | A picture of the scrambled puzzle |
 | `GET /v1/puzzles/{id}/image.png?scramble=…&width=500` | The same as PNG. `width` (50–1000) is optional |
 
-`{id}` is a WCA event ID: `222`, `333`, `444`, `555`, `666`, `777`, `minx`, `pyram`, `sq1`, `skewb`, `clock` or `fto` (Face Turning Octahedron, an official event from January 2027).
+`{id}` is a WCA event ID: `222`, `333`, `444`, `555`, `666`, `777`, `minx`, `pyram`, `sq1`, `skewb`, `clock`, `333bf`, `333fm`, `333oh`, `444bf`, `555bf`, `333mbf` or `fto` (Face Turning Octahedron, an official event from January 2027). Scrambles are those of the event: blindfolded ones end in a random orientation, for example. For `333mbf` each scramble is one cube of the attempt, so `count` is the number of cubes.
 
 ```sh
 curl "https://api.cubecrafter.app/v1/puzzles/333/scrambles"

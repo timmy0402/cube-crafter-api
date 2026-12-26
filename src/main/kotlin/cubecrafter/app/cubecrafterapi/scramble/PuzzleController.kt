@@ -48,7 +48,7 @@ class PuzzleController(
     private val pngRenderer: PngRenderer,
 ) {
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
-    @Operation(summary = "List the supported puzzles")
+    @Operation(summary = "List the supported WCA events")
     fun puzzles(): List<PuzzleResponse> = Puzzle.entries.map { PuzzleResponse(it.id, it.displayName) }
 
     @GetMapping("/{id}/scrambles", produces = [MediaType.APPLICATION_JSON_VALUE])
