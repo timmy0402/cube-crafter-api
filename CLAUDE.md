@@ -44,7 +44,9 @@ In `trainer/`, `AlgorithmSet` holds the PLL, OLL and F2L cases with an algorithm
 - **The runtime image needs fonts**, because megaminx pictures contain text. Don't switch it to Alpine or distroless. The unit tests can't catch this; CI draws a megaminx inside the image.
 - **Adding an endpoint or puzzle** changes the counts asserted in `PuzzleControllerTests` (8 paths, 18 puzzles) and the tables in `README.md`.
 - **Tests prove the trainer's cases, but not their names.** If you change a case's name or number in `AlgorithmSet`, check it against the source named there.
-- **Tests run concurrently** in one application context (`src/test/resources/junit-platform.properties`), so they must not change shared state.
+- **Solutions to check are part of the URL.** Their length limit in `PuzzleController` and `server.max-http-request-header-size` have to change together. MockMvc doesn't know the latter, so `LongUrlTests` starts a real server.
+- **`isSolved` of TNoodle's FTO is wrong for one that is turned as a whole.** Use `ScrambleService.isSolved`.
+- **Tests run concurrently** and share their application contexts (`src/test/resources/junit-platform.properties`), so they must not change shared state.
 
 Spring Boot 4 moved some packages: `AutoConfigureMockMvc` is in `org.springframework.boot.webmvc.test.autoconfigure`, and Jackson 3 is `tools.jackson`.
 

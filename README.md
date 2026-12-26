@@ -42,7 +42,9 @@ Use the links as given, relative to the base URL. If you build one yourself, per
 
 Both pictures take `colors`, for a puzzle with other stickers: `&colors=U:ffffff,F:00ff00` gives each face named a colour as 6 hex digits. The `faces` in `/v1/puzzles` are the names to use. Faces left out keep their usual colour.
 
-Solutions are short ones found by a computer: not a human method, and not always the shortest there is. They start from the puzzle as the scramble leaves it, so don't turn a blindfolded scramble back first. Only `222`, the 3x3x3 events, `pyram` and `skewb` have a solver; any other puzzle is a 400. `check` works for every puzzle, and doesn't mind how a solved cube is held.
+Solutions are short ones found by a computer: not a human method, and not always the shortest there is. They start from the puzzle as the scramble leaves it, so don't turn a blindfolded scramble back first. Only `222`, the 3x3x3 events, `pyram` and `skewb` have a solver; any other puzzle is a 400.
+
+`check` works for every puzzle, and doesn't mind how a solved one is held. The solution may have up to 5000 characters. Cubes take WCA notation, and also `x`, `y` and `z`, `R2'` for `R2`, and on a 3x3x3 `M`, `E`, `S` and lowercase wide turns such as `r`. On bigger cubes write `Rw` or `3Rw`: `M` and `r` aren't taken there, because they don't mean the same to everybody. If a move is refused, `detail` says which.
 
 Trainer scrambles leave the case on the U face, with the solved part at the bottom. An F2L pair belongs in the front right slot. Turns of the last layer, the PLL under an OLL case and the last layer above an F2L case are random. OLL and F2L cases are numbered as on [SpeedCubeDB](https://speedcubedb.com/a/3x3); some lists count a solved F2L pair as number 37, which makes our 37 to 41 their 38 to 42.
 

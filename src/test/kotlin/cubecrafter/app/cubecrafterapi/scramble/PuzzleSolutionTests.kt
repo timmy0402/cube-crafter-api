@@ -62,20 +62,64 @@ class PuzzleSolutionTests(
         assertFalse(solves(puzzle, scramble, ""), scramble)
     }
 
-    /** R++ turns all of a megaminx but its L face, so L2' completes a turn of the whole. */
+    /** R++ turns all of a megaminx but its L face, so L2' completes a turn of the whole. An FTO needs many moves for one. */
     @ParameterizedTest
-    @CsvSource("333, R, R' x y", "444, Rw, Lw'", "minx, R++ U, U' L2'", "clock, UR3+, UR3- y2")
+    @CsvSource(
+        "333, R, R' x y",
+        "444, Rw, Lw'",
+        "minx, R++ U, U' L2'",
+        "clock, UR3+, UR3- y2",
+        "fto, L' B' L R B' L' D' U B U' R B U R' U R' U L U' L U B' U L R', ''",
+        "fto, U' BR' U F BR' U' BL' R BR R' F BR R F' R F' R U R' U R BR' R U F', ''",
+        "fto, L' B' L R B' L' D' U B U' R B U R', U R' U L U' L U B' U L R' U' BR' U F BR' U' BL' R BR R' F BR R F' R F' R U R' U R BR' R U F'",
+    )
     fun `a solved puzzle may be held in any way`(id: String, scramble: String, solution: String) {
         assertTrue(solves(Puzzle.fromId(id)!!, scramble, solution))
+    }
+
+    /** Each scramble is in TNoodle's own notation, and the solution takes it back in another. */
+    @ParameterizedTest
+    @CsvSource(
+        "333,   Lw' L,             M",
+        "333,   Dw D',             E'",
+        "333,   Fw2 F2,            S2'",
+        "333bf, Rw U Fw' Dw2,      d2' f U' r'",
+        "333,   Rw Uw2 Bw',        b u2' r'",
+        "222,   R U,               x x' y2 y2' z z' U' R'",
+        "222,   R U,               z2 D' z2' x2 x2 R'",
+        "444,   Rw2 U2 x2,         x2' U2' Rw2'",
+        "777,   3Rw2 U,            U' 3Rw2'",
+    )
+    fun `a cube's solution may be in the usual notation`(id: String, scramble: String, solution: String) {
+        assertTrue(solves(Puzzle.fromId(id)!!, scramble, solution))
+    }
+
+    /** M' is x R' L, E is y' U D' and S is z F' B: seen from outside, a slice stays while the rest turns. */
+    @ParameterizedTest
+    @CsvSource("M', x R' L", "E, y' U D'", "S, z F' B", "r, x L", "u, y D", "f, z B", "l, x' R", "d, y' U", "b, z' F")
+    fun `slices and wide turns go the right way`(move: String, sameAs: String) {
+        val (one, other) = listOf(move, sameAs).map { scrambleService.applyMoves(Puzzle.THREE, it) }
+
+        assertEquals(other, one)
+    }
+
+    @Test
+    fun `R2' is a move of its own on a megaminx`() {
+        assertTrue(solves(Puzzle.MEGAMINX, "R2", "R2'"))
+        assertFalse(solves(Puzzle.MEGAMINX, "R2", "R2"))
     }
 
     @ParameterizedTest
     @CsvSource(
         "foo,   R,       R',      404, Unknown puzzle",
-        "333,   garbage, R',      400, Not a valid 3x3x3 Cube scramble",
-        "333,   R,       garbage, 400, Not a valid 3x3x3 Cube solution",
+        "333,   garbage, R',      400, 'Not a valid 3x3x3 Cube scramble: move 1, garbage, is unknown'",
+        "333,   R,       R' U M9, 400, 'Not a valid 3x3x3 Cube solution: move 3, M9, is unknown'",
+        // On bigger cubes, people don't agree on what these turn.
+        "444,   R,       R' M,    400, 'Not a valid 4x4x4 Cube solution: move 2, M, is unknown'",
+        "555,   R,       r2',     400, 'Not a valid 5x5x5 Cube solution: move 1, r2'', is unknown'",
+        "333,   R,       aaaaaaaaaaaaaaaaaaaaaaaaaaa, 400, 'move 1, aaaaaaaaaaaaaaaaaaaa, is unknown'",
         // The pieces are in the way of the slice.
-        "sq1,   '(1,0) /', '(1,0) /', 400, Not a valid Square-1 solution",
+        "sq1,   '(1,0) /', '(1,0) /', 400, 'Not a valid Square-1 solution: move 2, /, is unknown or can''t be done there'",
     )
     fun `a wrong check says which of the two is wrong`(id: String, scramble: String, solution: String, status: Int, detail: String) {
         mockMvc.get("/v1/puzzles/{id}/check?scramble={scramble}&solution={solution}", id, scramble, solution).andExpect {
@@ -86,15 +130,14 @@ class PuzzleSolutionTests(
 
     @Test
     fun `a scramble or solution longer than any real one is refused`() {
-        val long = "R".repeat(1001)
-        for ((url, name) in listOf(
-            "solution?scramble=$long" to "scramble",
-            "check?scramble=$long&solution=R" to "scramble",
-            "check?scramble=R&solution=$long" to "solution",
+        for ((url, detail) in listOf(
+            "solution?scramble=${"R".repeat(1001)}" to "scramble must be at most 1000 characters",
+            "check?scramble=${"R".repeat(1001)}&solution=R" to "scramble must be at most 1000 characters",
+            "check?scramble=R&solution=${"R".repeat(5001)}" to "solution must be at most 5000 characters",
         )) {
             mockMvc.get("/v1/puzzles/333/$url").andExpect {
                 status { isBadRequest() }
-                jsonPath("$.detail") { value("$name must be at most 1000 characters") }
+                jsonPath("$.detail") { value(detail) }
             }
         }
     }
