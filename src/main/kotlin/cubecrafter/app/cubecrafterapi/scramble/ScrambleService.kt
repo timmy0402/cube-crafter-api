@@ -2,6 +2,7 @@ package cubecrafter.app.cubecrafterapi.scramble
 
 import org.springframework.stereotype.Service
 import org.worldcubeassociation.tnoodle.scrambles.InvalidScrambleException
+import org.worldcubeassociation.tnoodle.svglite.Color
 import java.security.SecureRandom
 
 @Service
@@ -12,8 +13,11 @@ class ScrambleService {
     fun generate(puzzle: Puzzle, count: Int): List<String> =
         List(count) { puzzle.registry.scrambler.generateWcaScramble(random) }
 
-    /** Draws the state [scramble] leaves a solved puzzle in, as an SVG document. */
+    /**
+     * Draws the state [scramble] leaves a solved puzzle in, as an SVG document.
+     * Faces that [colors] leaves out have their usual colour.
+     */
     @Throws(InvalidScrambleException::class)
-    fun drawSvg(puzzle: Puzzle, scramble: String): String =
-        puzzle.registry.scrambler.drawScramble(scramble, null).toString()
+    fun drawSvg(puzzle: Puzzle, scramble: String, colors: Map<String, Color> = emptyMap()): String =
+        puzzle.registry.scrambler.drawScramble(scramble, colors).toString()
 }

@@ -8,7 +8,7 @@ Base URL: `https://api.cubecrafter.app`. No key is needed. Interactive documenta
 
 | Endpoint | Returns |
 |---|---|
-| `GET /v1/puzzles` | The supported WCA events, as `[{"id": "333", "name": "3x3x3 Cube"}, …]` |
+| `GET /v1/puzzles` | The supported WCA events, as `[{"id": "333", "name": "3x3x3 Cube", "faces": ["B", "D", …]}, …]` |
 | `GET /v1/puzzles/{id}/scrambles?count=1` | `count` (1–25) random scrambles, with links to their pictures |
 | `GET /v1/puzzles/{id}/image.svg?scramble=…` | A picture of the scrambled puzzle |
 | `GET /v1/puzzles/{id}/image.png?scramble=…&width=500` | The same as PNG. `width` (50–1000) is optional |
@@ -35,6 +35,8 @@ curl "https://api.cubecrafter.app/v1/puzzles/333/scrambles"
 ```
 
 Use the links as given, relative to the base URL. If you build one yourself, percent-encode the whole scramble: a megaminx one contains `++` and line breaks. Pictures never change, so they may be cached.
+
+Both pictures take `colors`, for a cube with other stickers: `&colors=U:ffffff,F:00ff00` gives each face named a colour as 6 hex digits. The `faces` in `/v1/puzzles` are the names to use. Faces left out keep their usual colour.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`), and `detail` says what is wrong. An unknown puzzle is a 404 and any other wrong parameter a 400. Clients are limited to 60 requests a minute (bursts of 30) and 4 at once; beyond that the answer is a plain-text 429.
 

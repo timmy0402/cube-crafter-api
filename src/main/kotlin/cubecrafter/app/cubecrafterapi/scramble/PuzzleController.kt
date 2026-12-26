@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.util.UriComponentsBuilder
 import org.worldcubeassociation.tnoodle.scrambles.InvalidScrambleException
+import org.worldcubeassociation.tnoodle.svglite.Color
 import java.time.Duration
 
 private const val PUZZLES_PATH = "/v1/puzzles"
@@ -28,10 +29,17 @@ private const val MAX_SCRAMBLE_LENGTH = 1000
 
 private val WIDTHS = 50..1000
 
+/** One face of the colors parameter. Checked here because TNoodle's own parser also takes "+fffff". */
+private val FACE_COLOR = Regex("([A-Za-z]+):([0-9A-Fa-f]{6})")
+
+private const val COLORS_DESCRIPTION =
+    "Sticker colours, such as U:ffffff,F:00ff00. $PUZZLES_PATH lists each puzzle's faces. Those left out keep their usual colour."
+
 /** A scramble always gives the same picture, so clients may keep it. */
 private val IMAGE_CACHE = CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable()
 
-data class PuzzleResponse(val id: String, val name: String)
+/** [faces] are the names the colors parameter of the pictures takes. */
+data class PuzzleResponse(val id: String, val name: String, val faces: List<String>)
 
 data class ScramblesResponse(val puzzle: String, val scrambles: List<ScrambleResponse>)
 
@@ -49,7 +57,8 @@ class PuzzleController(
 ) {
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(summary = "List the supported WCA events")
-    fun puzzles(): List<PuzzleResponse> = Puzzle.entries.map { PuzzleResponse(it.id, it.displayName) }
+    fun puzzles(): List<PuzzleResponse> = 
+        Puzzle.entries.map { PuzzleResponse(it.id, it.displayName, it.faces) }
 
     @GetMapping("/{id}/scrambles", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(summary = "Generate random WCA scrambles, with links to their pictures")
@@ -71,8 +80,9 @@ class PuzzleController(
     fun svg(
         @Parameter(description = "WCA event ID", example = "333") @PathVariable id: String,
         @Parameter(description = "The scramble to draw", example = "R U R' U'") @RequestParam scramble: String,
+        @Parameter(description = COLORS_DESCRIPTION) @RequestParam(required = false) colors: String?,
     ): ResponseEntity<String> =
-        ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(draw(findPuzzle(id), scramble))
+        ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(draw(findPuzzle(id), scramble, colors))
 
     @GetMapping("/{id}/image.png", produces = [MediaType.IMAGE_PNG_VALUE])
     @Operation(summary = "Draw a scrambled puzzle as PNG")
@@ -81,12 +91,13 @@ class PuzzleController(
         @Parameter(description = "The scramble to draw", example = "R U R' U'") @RequestParam scramble: String,
         @Parameter(description = "Width in pixels, 50 to 1000. The height follows from it.")
         @RequestParam(required = false) width: Int?,
+        @Parameter(description = COLORS_DESCRIPTION) @RequestParam(required = false) colors: String?,
     ): ResponseEntity<ByteArray> {
         val puzzle = findPuzzle(id)
         if (width != null && width !in WIDTHS) {
             throw badRequest("width must be between ${WIDTHS.first} and ${WIDTHS.last}")
         }
-        return ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(pngRenderer.render(draw(puzzle, scramble), width))
+        return ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(pngRenderer.render(draw(puzzle, scramble, colors), width))
     }
 
     private fun findPuzzle(id: String): Puzzle =
@@ -95,14 +106,25 @@ class PuzzleController(
             "Unknown puzzle. $PUZZLES_PATH lists the supported ones.",
         )
 
-    private fun draw(puzzle: Puzzle, scramble: String): String {
+    private fun draw(puzzle: Puzzle, scramble: String, colors: String?): String {
         if (scramble.length > MAX_SCRAMBLE_LENGTH) {
             throw badRequest("scramble must be at most $MAX_SCRAMBLE_LENGTH characters")
         }
         return try {
-            scrambleService.drawSvg(puzzle, scramble)
+            scrambleService.drawSvg(puzzle, scramble, parseColors(puzzle, colors))
         } catch (e: InvalidScrambleException) {
             throw badRequest("Not a valid ${puzzle.displayName} scramble", e)
+        }
+    }
+
+    private fun parseColors(puzzle: Puzzle, colors: String?): Map<String, Color> = buildMap {
+        for (entry in colors?.split(",").orEmpty()) {
+            val (face, hex) = FACE_COLOR.matchEntire(entry)?.destructured
+                ?: throw badRequest("colors must be face:rrggbb pairs separated by commas, such as U:ffffff,F:00ff00")
+            if (face !in puzzle.faces) {
+                throw badRequest("Unknown face $face in colors. ${puzzle.displayName} has ${puzzle.faces.joinToString()}.")
+            }
+            if (put(face, Color(hex.toInt(radix = 16))) != null) throw badRequest("colors gives the face $face twice")
         }
     }
 

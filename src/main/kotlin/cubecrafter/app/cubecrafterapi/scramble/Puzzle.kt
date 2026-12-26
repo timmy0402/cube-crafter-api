@@ -35,6 +35,9 @@ enum class Puzzle(val id: String, val displayName: String, val registry: PuzzleR
     FTO("fto", "Face Turning Octahedron", PuzzleRegistry.FTO),
     ;
 
+    /** The parts of the puzzle whose colour can be chosen when it is drawn: U, R, F and so on, except on the clock. */
+    val faces: List<String> get() = registry.scrambler.faceNames.asList()
+
     companion object {
         private val byId = entries.associateBy { it.id }
 
