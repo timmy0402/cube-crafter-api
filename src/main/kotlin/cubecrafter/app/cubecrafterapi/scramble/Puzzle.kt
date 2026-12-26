@@ -46,7 +46,11 @@ enum class Puzzle(
     ;
 
     /** The parts of the puzzle whose colour can be chosen when it is drawn: U, R, F and so on, except on the clock. */
-    val faces: List<String> get() = registry.scrambler.faceNames.asList()
+    val faces: List<String>
+        get() {
+            val names = registry.scrambler.faceNames
+            return names.asList()
+        }
 
     companion object {
         private val byId = entries.associateBy { it.id }

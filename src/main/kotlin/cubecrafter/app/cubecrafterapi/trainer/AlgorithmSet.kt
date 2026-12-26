@@ -21,10 +21,24 @@ enum class AlgorithmSet(val cases: List<AlgorithmCase>) {
     /** Used in URLs. */
     val id: String = name.lowercase()
 
-    fun findCase(id: String): AlgorithmCase? = cases.find { it.id.equals(id, ignoreCase = true) }
+    fun findCase(id: String): AlgorithmCase? {
+        for (case in cases) {
+            if (case.id.equals(id, ignoreCase = true)) {
+                return case
+            }
+        }
+        return null
+    }
 
     companion object {
-        fun fromId(id: String): AlgorithmSet? = entries.find { it.id.equals(id, ignoreCase = true) }
+        fun fromId(id: String): AlgorithmSet? {
+            for (set in entries) {
+                if (set.id.equals(id, ignoreCase = true)) {
+                    return set
+                }
+            }
+            return null
+        }
     }
 }
 

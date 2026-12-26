@@ -27,7 +27,8 @@ class PuzzleSolutionTests(
     fun `a puzzle is solved, or refused if it has no solver`(puzzle: Puzzle) {
         for (scramble in scrambleService.generate(puzzle, 5)) {
             if (puzzle.maxSolutionLength != null) {
-                assertTrue(solves(puzzle, scramble, solution(puzzle, scramble)), scramble)
+                val solution = solution(puzzle, scramble)
+                assertTrue(solves(puzzle, scramble, solution), scramble)
             } else {
                 // TNoodle's search for these can take all of the memory, so it must not even start.
                 get("solution", puzzle, "scramble" to scramble).andExpect {
@@ -44,7 +45,8 @@ class PuzzleSolutionTests(
     @ParameterizedTest
     @ValueSource(strings = ["R U R' U' x", "Rw U Fw' z2", "Dw2 Lw y'", "R L'", "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2"])
     fun `a cube left in another orientation is solved too`(scramble: String) {
-        assertTrue(solves(Puzzle.THREE, scramble, solution(Puzzle.THREE, scramble)))
+        val solution = solution(Puzzle.THREE, scramble)
+        assertTrue(solves(Puzzle.THREE, scramble, solution))
     }
 
     @ParameterizedTest
@@ -98,9 +100,10 @@ class PuzzleSolutionTests(
     @ParameterizedTest
     @CsvSource("M', x R' L", "E, y' U D'", "S, z F' B", "r, x L", "u, y D", "f, z B", "l, x' R", "d, y' U", "b, z' F")
     fun `slices and wide turns go the right way`(move: String, sameAs: String) {
-        val (one, other) = listOf(move, sameAs).map { scrambleService.applyMoves(Puzzle.THREE, it) }
+        val expected = scrambleService.applyMoves(Puzzle.THREE, sameAs)
+        val actual = scrambleService.applyMoves(Puzzle.THREE, move)
 
-        assertEquals(other, one)
+        assertEquals(expected, actual)
     }
 
     @Test
@@ -130,15 +133,18 @@ class PuzzleSolutionTests(
 
     @Test
     fun `a scramble or solution longer than any real one is refused`() {
-        for ((url, detail) in listOf(
-            "solution?scramble=${"R".repeat(1001)}" to "scramble must be at most 1000 characters",
-            "check?scramble=${"R".repeat(1001)}&solution=R" to "scramble must be at most 1000 characters",
-            "check?scramble=R&solution=${"R".repeat(5001)}" to "solution must be at most 5000 characters",
-        )) {
-            mockMvc.get("/v1/puzzles/333/$url").andExpect {
-                status { isBadRequest() }
-                jsonPath("$.detail") { value(detail) }
-            }
+        val longScramble = "R".repeat(1001)
+        val longSolution = "R".repeat(5001)
+
+        assertRefused("solution?scramble=$longScramble", "scramble must be at most 1000 characters")
+        assertRefused("check?scramble=$longScramble&solution=R", "scramble must be at most 1000 characters")
+        assertRefused("check?scramble=R&solution=$longSolution", "solution must be at most 5000 characters")
+    }
+
+    private fun assertRefused(path: String, detail: String) {
+        mockMvc.get("/v1/puzzles/333/$path").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.detail") { value(detail) }
         }
     }
 
@@ -160,20 +166,59 @@ class PuzzleSolutionTests(
     }
 
     private fun get(path: String, puzzle: Puzzle, vararg params: Pair<String, String>) =
-        mockMvc.get("/v1/puzzles/${puzzle.id}/$path") { params.forEach { (name, value) -> param(name, value) } }
+        mockMvc.get("/v1/puzzles/${puzzle.id}/$path") {
+            for ((name, value) in params) {
+                param(name, value)
+            }
+        }
 
     /** The opposite moves in the opposite order, in the notation of any of the puzzles. */
-    private fun undo(scramble: String): String = scramble.trim().split(Regex("\\s+")).reversed().joinToString(" ") { move ->
-        when {
-            move == "/" || move.endsWith("2") -> move
-            move.startsWith("(") -> // Square-1 layers turn by -5 to 6.
-                move.trim('(', ')').split(",").joinToString(",", "(", ")") { if (it == "6") it else "${-it.toInt()}" }
-            move.endsWith("++") -> move.replace("++", "--")
-            move.endsWith("--") -> move.replace("--", "++")
-            move.endsWith("+") -> if (move.contains(Regex("[06]"))) move else move.replace("+", "-")
-            move.endsWith("-") -> move.replace("-", "+")
-            move.endsWith("'") -> move.dropLast(1)
-            else -> "$move'"
+    private fun undo(scramble: String): String {
+        val undone = mutableListOf<String>()
+        for (move in scramble.trim().split(Regex("\\s+")).reversed()) {
+            undone.add(undoMove(move))
         }
+        return undone.joinToString(" ")
+    }
+
+    private fun undoMove(move: String): String {
+        if (move == "/" || move.endsWith("2")) {
+            return move
+        }
+        // Square-1, such as (1,-3)
+        if (move.startsWith("(")) {
+            val layers = move.removePrefix("(").removeSuffix(")").split(",")
+            return "(" + undoLayer(layers[0]) + "," + undoLayer(layers[1]) + ")"
+        }
+        // Megaminx, such as R++
+        if (move.endsWith("++")) {
+            return move.replace("++", "--")
+        }
+        if (move.endsWith("--")) {
+            return move.replace("--", "++")
+        }
+        // Clock, such as UR3+. Turns by 0 and 6 have no opposite.
+        if (move.endsWith("0+") || move.endsWith("6+")) {
+            return move
+        }
+        if (move.endsWith("+")) {
+            return move.replace("+", "-")
+        }
+        if (move.endsWith("-")) {
+            return move.replace("-", "+")
+        }
+        if (move.endsWith("'")) {
+            return move.removeSuffix("'")
+        }
+        return "$move'"
+    }
+
+    /** Square-1 layers turn by -5 to 6, so there is no -6. */
+    private fun undoLayer(turn: String): String {
+        if (turn == "6") {
+            return turn
+        }
+        val opposite = -turn.toInt()
+        return opposite.toString()
     }
 }

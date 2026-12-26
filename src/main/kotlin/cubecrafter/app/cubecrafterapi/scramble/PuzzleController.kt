@@ -49,7 +49,7 @@ private val IMAGE_CACHE = CacheControl.maxAge(Duration.ofDays(365)).cachePublic(
 
 private val CHECK_CACHE = CacheControl.maxAge(Duration.ofDays(1)).cachePublic()
 
-private val SOLVABLE = Puzzle.entries.filter { it.maxSolutionLength != null }.joinToString { it.id }
+private val SOLVABLE = solvablePuzzleIds()
 
 /** [faces] are the names the colors parameter of the pictures takes. */
 data class PuzzleResponse(val id: String, val name: String, val faces: List<String>)
@@ -62,6 +62,16 @@ data class ScramblesResponse(val puzzle: String, val scrambles: List<ScrambleRes
 
 data class ScrambleResponse(val scramble: String, val images: ImageLinks)
 
+private fun solvablePuzzleIds(): String {
+    val ids = mutableListOf<String>()
+    for (puzzle in Puzzle.entries) {
+        if (puzzle.maxSolutionLength != null) {
+            ids.add(puzzle.id)
+        }
+    }
+    return ids.joinToString(", ")
+}
+
 @RestController
 @RequestMapping(PUZZLES_PATH)
 @Tag(name = "Puzzles", description = "WCA scrambles, pictures of the scrambled puzzle, and solutions")
@@ -71,7 +81,13 @@ class PuzzleController(
 ) {
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(summary = "List the supported WCA events")
-    fun puzzles(): List<PuzzleResponse> = Puzzle.entries.map { PuzzleResponse(it.id, it.displayName, it.faces) }
+    fun puzzles(): List<PuzzleResponse> {
+        val responses = mutableListOf<PuzzleResponse>()
+        for (puzzle in Puzzle.entries) {
+            responses.add(PuzzleResponse(puzzle.id, puzzle.displayName, puzzle.faces))
+        }
+        return responses
+    }
 
     @GetMapping("/{id}/scrambles", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(summary = "Generate random WCA scrambles, with links to their pictures")
@@ -94,8 +110,11 @@ class PuzzleController(
         @Parameter(description = "WCA event ID", example = "333") @PathVariable id: String,
         @Parameter(description = "The scramble to draw", example = "R U R' U'") @RequestParam scramble: String,
         @Parameter(description = COLORS_DESCRIPTION) @RequestParam(required = false) colors: String?,
-    ): ResponseEntity<String> =
-        ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(draw(findPuzzle(id), scramble, colors))
+    ): ResponseEntity<String> {
+        val puzzle = findPuzzle(id)
+        val picture = draw(puzzle, scramble, colors)
+        return ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(picture)
+    }
 
     @GetMapping("/{id}/image.png", produces = [MediaType.IMAGE_PNG_VALUE])
     @Operation(summary = "Draw a scrambled puzzle as PNG")
@@ -110,7 +129,9 @@ class PuzzleController(
         if (width != null && width !in WIDTHS) {
             throw badRequest("width must be between ${WIDTHS.first} and ${WIDTHS.last}")
         }
-        return ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(pngRenderer.render(draw(puzzle, scramble, colors), width))
+        val picture = draw(puzzle, scramble, colors)
+        val png = pngRenderer.render(picture, width)
+        return ResponseEntity.ok().cacheControl(IMAGE_CACHE).body(png)
     }
 
     @GetMapping("/{id}/solution", produces = [MediaType.APPLICATION_JSON_VALUE])
@@ -128,7 +149,13 @@ class PuzzleController(
         if (puzzle.maxSolutionLength == null) {
             throw badRequest("There is no solver for ${puzzle.displayName}. The supported puzzles are $SOLVABLE.")
         }
-        val solution = withScramble(puzzle, scramble) { scrambleService.solve(puzzle, scramble) }
+        checkLength("scramble", scramble, MAX_SCRAMBLE_LENGTH)
+
+        val solution = try {
+            scrambleService.solve(puzzle, scramble)
+        } catch (e: RefusedMoveException) {
+            throw refusedMove(puzzle, "scramble", e)
+        }
         // The solver may pick another solution next time.
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SolutionResponse(puzzle.id, solution))
     }
@@ -147,12 +174,23 @@ class PuzzleController(
         @RequestParam solution: String,
     ): ResponseEntity<CheckResponse> {
         val puzzle = findPuzzle(id)
-        val scrambled = withScramble(puzzle, scramble) { scrambleService.applyMoves(puzzle, scramble) }
-        val end = withMoves(puzzle, "solution", solution, MAX_SOLUTION_LENGTH) {
-            scrambleService.applyMoves(puzzle, solution, scrambled)
+
+        checkLength("scramble", scramble, MAX_SCRAMBLE_LENGTH)
+        val scrambled = try {
+            scrambleService.applyMoves(puzzle, scramble)
+        } catch (e: RefusedMoveException) {
+            throw refusedMove(puzzle, "scramble", e)
         }
-        return ResponseEntity.ok().cacheControl(CHECK_CACHE)
-            .body(CheckResponse(puzzle.id, scrambleService.isSolved(puzzle, end)))
+
+        checkLength("solution", solution, MAX_SOLUTION_LENGTH)
+        val end = try {
+            scrambleService.applyMoves(puzzle, solution, scrambled)
+        } catch (e: RefusedMoveException) {
+            throw refusedMove(puzzle, "solution", e)
+        }
+
+        val solved = scrambleService.isSolved(puzzle, end)
+        return ResponseEntity.ok().cacheControl(CHECK_CACHE).body(CheckResponse(puzzle.id, solved))
     }
 
     private fun findPuzzle(id: String): Puzzle =
@@ -163,34 +201,50 @@ class PuzzleController(
 
     private fun draw(puzzle: Puzzle, scramble: String, colors: String?): String {
         val scheme = parseColors(puzzle, colors)
-        return withScramble(puzzle, scramble) { scrambleService.drawSvg(puzzle, scramble, scheme) }
-    }
-
-    private fun <T> withScramble(puzzle: Puzzle, scramble: String, block: () -> T): T =
-        withMoves(puzzle, "scramble", scramble, MAX_SCRAMBLE_LENGTH, block)
-
-    /** Runs [block] on the [moves] of the parameter [name], and tells the client if they are too long or invalid. */
-    private fun <T> withMoves(puzzle: Puzzle, name: String, moves: String, maxLength: Int, block: () -> T): T {
-        if (moves.length > maxLength) throw badRequest("$name must be at most $maxLength characters")
-        return try {
-            block()
-        } catch (e: RefusedMoveException) {
-            val move = e.move.take(MAX_QUOTED_LENGTH)
-            throw badRequest("Not a valid ${puzzle.displayName} $name: move ${e.number}, $move, is unknown or can't be done there", e)
+        checkLength("scramble", scramble, MAX_SCRAMBLE_LENGTH)
+        try {
+            return scrambleService.drawSvg(puzzle, scramble, scheme)
         } catch (e: InvalidScrambleException) {
-            throw badRequest("Not a valid ${puzzle.displayName} $name", e)
+            throw badRequest("Not a valid ${puzzle.displayName} scramble", e)
         }
     }
 
-    private fun parseColors(puzzle: Puzzle, colors: String?): Map<String, Color> = buildMap {
-        for (entry in colors?.split(",").orEmpty()) {
-            val (face, hex) = FACE_COLOR.matchEntire(entry)?.destructured
-                ?: throw badRequest("colors must be face:rrggbb pairs separated by commas, such as U:ffffff,F:00ff00")
-            if (face !in puzzle.faces) {
-                throw badRequest("Unknown face $face in colors. ${puzzle.displayName} has ${puzzle.faces.joinToString()}.")
-            }
-            if (put(face, Color(hex.toInt(radix = 16))) != null) throw badRequest("colors gives the face $face twice")
+    /** Tells the client if the [moves] of the parameter [name] are too long. */
+    private fun checkLength(name: String, moves: String, maxLength: Int) {
+        if (moves.length > maxLength) {
+            throw badRequest("$name must be at most $maxLength characters")
         }
+    }
+
+    /** The error for a move that was refused in the parameter [name]. */
+    private fun refusedMove(puzzle: Puzzle, name: String, e: RefusedMoveException): ResponseStatusException {
+        val move = e.move.take(MAX_QUOTED_LENGTH)
+        return badRequest("Not a valid ${puzzle.displayName} $name: move ${e.number}, $move, is unknown or can't be done there", e)
+    }
+
+    private fun parseColors(puzzle: Puzzle, colors: String?): Map<String, Color> {
+        val scheme = mutableMapOf<String, Color>()
+        if (colors == null) {
+            return scheme
+        }
+
+        for (entry in colors.split(",")) {
+            val match = FACE_COLOR.matchEntire(entry)
+            if (match == null) {
+                throw badRequest("colors must be face:rrggbb pairs separated by commas, such as U:ffffff,F:00ff00")
+            }
+            val face = match.groupValues[1]
+            val hex = match.groupValues[2]
+
+            if (face !in puzzle.faces) {
+                throw badRequest("Unknown face $face in colors. ${puzzle.displayName} has ${puzzle.faces.joinToString(", ")}.")
+            }
+            if (face in scheme) {
+                throw badRequest("colors gives the face $face twice")
+            }
+            scheme[face] = Color(hex.toInt(radix = 16))
+        }
+        return scheme
     }
 
     private fun badRequest(detail: String, cause: Throwable? = null) =

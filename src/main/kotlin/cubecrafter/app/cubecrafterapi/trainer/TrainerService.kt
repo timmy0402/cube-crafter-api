@@ -16,6 +16,9 @@ private val AUF = listOf("", "U", "U2", "U'")
 
 private val AXES = listOf(listOf("U", "D"), listOf("R", "L"), listOf("F", "B"))
 
+/** How far a face can turn. */
+private val AMOUNTS = listOf("", "2", "'")
+
 data class TrainerScramble(val case: AlgorithmCase, val scramble: String)
 
 /** Makes 3x3 scrambles that lead to a given case. */
@@ -24,19 +27,19 @@ class TrainerService {
     private val cube = PuzzleRegistry.THREE.scrambler as ThreeByThreeCubePuzzle
 
     /** Moves to each of the 288 ways to permute a solved last layer, once each, so that all are as likely. */
-    private val permutations: List<String> by lazy {
-        waysTo(AlgorithmSet.PLL).flatMap { way -> AUF.map { sequence(it, way) } }.distinctBy(::state)
-    }
+    private val permutations: List<String> by lazy { findPermutations() }
 
     /** Moves to each of the 216 ways to orient the last layer, once each. */
-    private val orientations: List<String> by lazy {
-        waysTo(AlgorithmSet.OLL).distinctBy { way -> state(way).toFaceCube().map { it == 'U' } }
-    }
+    private val orientations: List<String> by lazy { findOrientations() }
 
     /** Generates [count] scrambles for [case], or each for a random case of [set] if there is none. */
-    fun generate(set: AlgorithmSet, case: AlgorithmCase?, count: Int): List<TrainerScramble> = List(count) {
-        val picked = case ?: set.cases.random()
-        TrainerScramble(picked, scramble(set, picked))
+    fun generate(set: AlgorithmSet, case: AlgorithmCase?, count: Int): List<TrainerScramble> {
+        val scrambles = mutableListOf<TrainerScramble>()
+        for (number in 1..count) {
+            val picked = if (case != null) case else set.cases.random()
+            scrambles.add(TrainerScramble(picked, scramble(set, picked)))
+        }
+        return scrambles
     }
 
     /**
@@ -46,14 +49,20 @@ class TrainerService {
      */
     private fun scramble(set: AlgorithmSet, case: AlgorithmCase): String {
         val undoneCase = undo(case.algorithm)
-        return generateSequence {
+        while (true) {
             val lastLayer = when (set) {
                 AlgorithmSet.PLL -> AUF.random()
                 AlgorithmSet.OLL -> permutations.random()
                 AlgorithmSet.F2L -> sequence(permutations.random(), orientations.random())
             }
-            disguise(sequence(lastLayer, undoneCase, AUF.random()))
-        }.first { it.split(" ").size in SCRAMBLE_LENGTHS && undoneCase !in it }
+            val scramble = disguise(sequence(lastLayer, undoneCase, AUF.random()))
+
+            val length = scramble.split(" ").size
+            val showsAlgorithm = undoneCase in scramble
+            if (length in SCRAMBLE_LENGTHS && !showsAlgorithm) {
+                return scramble
+            }
+        }
     }
 
     /**
@@ -62,28 +71,93 @@ class TrainerService {
      * solver often gives back [moves], or a scramble of only a few turns.
      */
     private fun disguise(moves: String): String {
-        val (first, second) = AXES.shuffled().map { it.random() }
-        val start = listOf(first, second).joinToString(" ") { it + listOf("", "2", "'").random() }
+        val axes = AXES.shuffled()
+        val firstFace = axes[0].random()
+        val secondFace = axes[1].random()
+        val start = firstFace + AMOUNTS.random() + " " + secondFace + AMOUNTS.random()
+
+        val target = stateAfter(sequence(undo(start), moves))
         // The solution, undone, follows the second turn, so it must not end with a turn that would merge with it.
-        val solution = cube.solveIn(state(sequence(undo(start), moves)), MAX_SOLUTION_LENGTH, null, second)
-        return sequence(start, undo(checkNotNull(solution) { "No solution after $start for $moves" }))
+        val solution = cube.solveIn(target, MAX_SOLUTION_LENGTH, null, secondFace)
+        if (solution == null) {
+            throw IllegalStateException("No solution after $start for $moves")
+        }
+        return sequence(start, undo(solution))
+    }
+
+    private fun findPermutations(): List<String> {
+        val found = mutableListOf<String>()
+        val seen = mutableSetOf<CubeState>()
+        for (way in waysTo(AlgorithmSet.PLL)) {
+            for (turn in AUF) {
+                val moves = sequence(turn, way)
+                val state = stateAfter(moves)
+                if (state !in seen) {
+                    seen.add(state)
+                    found.add(moves)
+                }
+            }
+        }
+        return found
+    }
+
+    private fun findOrientations(): List<String> {
+        val found = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
+        for (way in waysTo(AlgorithmSet.OLL)) {
+            // Only where the last layer's own colour is counts.
+            val orientation = stateAfter(way).toFaceCube().replace(Regex("[^U]"), "-")
+            if (orientation !in seen) {
+                seen.add(orientation)
+                found.add(way)
+            }
+        }
+        return found
     }
 
     /** Moves from a solved cube to every case of [set] and to no case at all, seen from every side. */
-    private fun waysTo(set: AlgorithmSet): List<String> =
-        (set.cases.map { undo(it.algorithm) } + "").flatMap { way -> AUF.map { sequence(way, it) } }
+    private fun waysTo(set: AlgorithmSet): List<String> {
+        val ways = mutableListOf<String>()
+        for (case in set.cases) {
+            for (turn in AUF) {
+                ways.add(sequence(undo(case.algorithm), turn))
+            }
+        }
+        // No case at all is a solved cube, turned or not.
+        ways.addAll(AUF)
+        return ways
+    }
 
-    private fun state(moves: String) = cube.solvedState.applyAlgorithm(moves) as CubeState
-}
-
-/** The moves that take back [moves]. */
-internal fun undo(moves: String): String = moves.split(" ").filter { it.isNotEmpty() }.reversed().joinToString(" ") {
-    when {
-        it.endsWith("2") -> it
-        it.endsWith("'") -> it.dropLast(1)
-        else -> "$it'"
+    private fun stateAfter(moves: String): CubeState {
+        return cube.solvedState.applyAlgorithm(moves) as CubeState
     }
 }
 
+/** The moves that take back [moves]. */
+internal fun undo(moves: String): String {
+    val undone = mutableListOf<String>()
+    for (move in moves.split(" ").reversed()) {
+        if (move.isEmpty()) {
+            continue
+        }
+        if (move.endsWith("2")) {
+            undone.add(move)
+        } else if (move.endsWith("'")) {
+            undone.add(move.removeSuffix("'"))
+        } else {
+            undone.add("$move'")
+        }
+    }
+    return undone.joinToString(" ")
+}
+
 /** Joins moves with single spaces: TNoodle refuses a leading one. */
-private fun sequence(vararg moves: String): String = moves.filter { it.isNotEmpty() }.joinToString(" ")
+private fun sequence(vararg moves: String): String {
+    val parts = mutableListOf<String>()
+    for (part in moves) {
+        if (part.isNotEmpty()) {
+            parts.add(part)
+        }
+    }
+    return parts.joinToString(" ")
+}

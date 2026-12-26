@@ -26,12 +26,7 @@ class ScrambleService {
     private val random = SecureRandom()
 
     /** A solved FTO in all 12 orientations that face turns can leave it in. */
-    private val solvedFtos: Set<PuzzleState> by lazy {
-        generateSequence(setOf(Puzzle.FTO.registry.scrambler.solvedState)) { known ->
-            val more = known + known.flatMap { state -> FTO_ROTATIONS.map(state::applyAlgorithm) }
-            more.takeIf { it.size > known.size }
-        }.last()
-    }
+    private val solvedFtos: Set<PuzzleState> by lazy { findSolvedFtos() }
 
     /** Generates [count] random WCA scrambles. A 3x3 one takes about 200 ms, by tnoodle's design. */
     fun generate(puzzle: Puzzle, count: Int): List<String> =
@@ -50,21 +45,53 @@ class ScrambleService {
      * Takes the usual ways to write a cube's moves too, see [toTNoodleMoves].
      */
     @Throws(RefusedMoveException::class)
-    fun applyMoves(puzzle: Puzzle, moves: String, state: PuzzleState = puzzle.registry.scrambler.solvedState): PuzzleState =
-        AlgorithmBuilder.splitAlgorithm(moves.trim()).foldIndexed(state) { index, before, move ->
+    fun applyMoves(puzzle: Puzzle, moves: String, state: PuzzleState = puzzle.registry.scrambler.solvedState): PuzzleState {
+        val moveList = AlgorithmBuilder.splitAlgorithm(moves.trim())
+        var current = state
+
+        for (index in moveList.indices) {
+            val move = moveList[index]
             try {
-                toTNoodleMoves(puzzle, move).fold(before) { current, turn -> current.apply(turn) }
+                // One move can be two of TNoodle's: M is Lw L'.
+                for (turn in toTNoodleMoves(puzzle, move)) {
+                    current = current.apply(turn)
+                }
             } catch (e: InvalidMoveException) {
                 throw RefusedMoveException(index + 1, move, e)
             }
         }
+        return current
+    }
 
     /**
      * Whether [state] is a solved [puzzle], however it is held. TNoodle sees to
      * that for cubes and megaminxes but not for the FTO, which has no fixed centres.
      */
-    fun isSolved(puzzle: Puzzle, state: PuzzleState): Boolean =
-        if (puzzle == Puzzle.FTO) state in solvedFtos else state.isSolved
+    fun isSolved(puzzle: Puzzle, state: PuzzleState): Boolean {
+        if (puzzle == Puzzle.FTO) {
+            return state in solvedFtos
+        }
+        return state.isSolved
+    }
+
+    /** Turns a solved FTO as a whole, and each result again, until nothing new comes up. */
+    private fun findSolvedFtos(): Set<PuzzleState> {
+        val solved: PuzzleState = Puzzle.FTO.registry.scrambler.solvedState
+        val found = mutableSetOf(solved)
+        val notTurnedYet = mutableListOf(solved)
+
+        while (notTurnedYet.isNotEmpty()) {
+            val state = notTurnedYet.removeAt(0)
+            for (rotation in FTO_ROTATIONS) {
+                val turned = state.applyAlgorithm(rotation)
+                if (turned !in found) {
+                    found.add(turned)
+                    notTurnedYet.add(turned)
+                }
+            }
+        }
+        return found
+    }
 
     /**
      * Solves the state [scramble] leaves [puzzle] in, within a few milliseconds.
@@ -72,10 +99,21 @@ class ScrambleService {
      */
     @Throws(RefusedMoveException::class)
     fun solve(puzzle: Puzzle, scramble: String): String {
-        val maxLength = requireNotNull(puzzle.maxSolutionLength) { "${puzzle.id} has no solver" }
+        val maxLength = puzzle.maxSolutionLength
+        if (maxLength == null) {
+            throw IllegalArgumentException("${puzzle.id} has no solver")
+        }
+
         val state = applyMoves(puzzle, scramble)
         val solution = state.solveIn(maxLength)
-        check(solution != null && isSolved(puzzle, applyMoves(puzzle, solution, state))) { "Wrong ${puzzle.id} solution $solution for $scramble" }
+        if (solution == null) {
+            throw IllegalStateException("No ${puzzle.id} solution for $scramble")
+        }
+
+        val end = applyMoves(puzzle, solution, state)
+        if (!isSolved(puzzle, end)) {
+            throw IllegalStateException("Wrong ${puzzle.id} solution $solution for $scramble")
+        }
         return solution
     }
 }

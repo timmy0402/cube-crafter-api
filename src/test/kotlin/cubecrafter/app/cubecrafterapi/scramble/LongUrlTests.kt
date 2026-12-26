@@ -29,9 +29,10 @@ class LongUrlTests(
             .encode()
             .buildAndExpand(scramble, solution)
             .toUri()
-        val response = HttpClient.newHttpClient().use {
-            it.send(HttpRequest.newBuilder(url).build(), HttpResponse.BodyHandlers.ofString())
-        }
+        val client = HttpClient.newHttpClient()
+        val request = HttpRequest.newBuilder(url).build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        client.close()
 
         assertEquals(200, response.statusCode(), response.body())
         assertEquals("""{"puzzle":"minx","solved":false}""", response.body())

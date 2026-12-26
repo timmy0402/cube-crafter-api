@@ -76,11 +76,13 @@ class PuzzleControllerTests(
     @EnumSource(Puzzle::class)
     fun `every face listed for a puzzle can be given a colour`(puzzle: Puzzle) {
         val body = mockMvc.get("/v1/puzzles").andReturn().response.contentAsString
-        val faces = JsonPath.read<List<List<String>>>(body, "$[?(@.id == '${puzzle.id}')].faces").single()
+        val matches: List<List<String>> = JsonPath.read(body, "$[?(@.id == '${puzzle.id}')].faces")
+        val faces = matches.single()
         assertTrue(faces.isNotEmpty())
 
         for (face in faces) {
-            assertTrue("#1a2b3c" in svg("/v1/puzzles/${puzzle.id}/image.svg?scramble=&colors=$face:1A2b3c"), face)
+            val picture = svg("/v1/puzzles/${puzzle.id}/image.svg?scramble=&colors=$face:1A2b3c")
+            assertTrue("#1a2b3c" in picture, face)
         }
     }
 
@@ -95,8 +97,11 @@ class PuzzleControllerTests(
 
     @Test
     fun `a PNG is drawn in the colours asked for`() {
-        assertTrue(0x1A2B3C in png("/v1/puzzles/333/image.png?scramble=R&colors=U:1a2b3c").colours())
-        assertTrue(0x1A2B3C !in png("/v1/puzzles/333/image.png?scramble=R").colours())
+        val custom = png("/v1/puzzles/333/image.png?scramble=R&colors=U:1a2b3c")
+        val usual = png("/v1/puzzles/333/image.png?scramble=R")
+
+        assertTrue(0x1A2B3C in custom.colours())
+        assertTrue(0x1A2B3C !in usual.colours())
     }
 
     @Test
@@ -113,16 +118,25 @@ class PuzzleControllerTests(
     @ParameterizedTest
     @CsvSource("333bf, [RUF]w", "333mbf, [RUF]w", "444bf, [xyz]", "555bf, 3[RUF]w")
     fun `blindfolded scrambles end in a random orientation`(id: String, turn: String) {
-        val scrambles = scrambleService.generate(assertNotNull(Puzzle.fromId(id)), 5)
+        val puzzle = assertNotNull(Puzzle.fromId(id))
+        val endsInTurn = Regex("$turn['2]?$")
 
-        assertTrue(scrambles.any { Regex("$turn['2]?$").containsMatchIn(it) }, "$scrambles")
+        val scrambles = scrambleService.generate(puzzle, 5)
+        var found = false
+        for (scramble in scrambles) {
+            if (endsInTurn.containsMatchIn(scramble)) {
+                found = true
+            }
+        }
+        assertTrue(found, "$scrambles")
     }
 
     @Test
     fun `fewest moves scrambles are padded as the WCA's are`() {
         val scramble = scrambleService.generate(Puzzle.THREE_FEWEST_MOVES, 1).single()
 
-        assertTrue(scramble.startsWith("R' U' F ") && scramble.endsWith(" R' U' F"), scramble)
+        assertTrue(scramble.startsWith("R' U' F "), scramble)
+        assertTrue(scramble.endsWith(" R' U' F"), scramble)
     }
 
     @Test
@@ -216,6 +230,13 @@ class PuzzleControllerTests(
     }
 
     /** Every colour in the picture, as 0xRRGGBB. */
-    private fun BufferedImage.colours(): Set<Int> =
-        (0 until width).flatMap { x -> (0 until height).map { y -> getRGB(x, y) and 0xFFFFFF } }.toSet()
+    private fun BufferedImage.colours(): Set<Int> {
+        val colours = mutableSetOf<Int>()
+        for (x in 0 until width) {
+            for (y in 0 until height) {
+                colours.add(getRGB(x, y) and 0xFFFFFF)
+            }
+        }
+        return colours
+    }
 }

@@ -13,60 +13,112 @@ class AlgorithmSetTests {
     fun `cases have the usual letters and numbers`() {
         assertEquals(
             listOf("Aa", "Ab", "E", "F", "Ga", "Gb", "Gc", "Gd", "H", "Ja", "Jb", "Na", "Nb", "Ra", "Rb", "T", "Ua", "Ub", "V", "Y", "Z"),
-            AlgorithmSet.PLL.cases.map { it.id },
+            idsOf(AlgorithmSet.PLL),
         )
-        assertEquals((1..57).map { "$it" }, AlgorithmSet.OLL.cases.map { it.id })
-        assertEquals((1..41).map { "$it" }, AlgorithmSet.F2L.cases.map { it.id })
+        assertEquals(numbersTo(57), idsOf(AlgorithmSet.OLL))
+        assertEquals(numbersTo(41), idsOf(AlgorithmSet.F2L))
     }
 
     /** The scrambler relies on it: another orientation would show the case on another face. */
     @ParameterizedTest
     @EnumSource(AlgorithmSet::class)
     fun `no algorithm leaves the cube turned as a whole`(set: AlgorithmSet) {
-        for (case in set.cases) assertTrue(stateAfter(case.algorithm).isNormalized, case.name)
+        for (case in set.cases) {
+            assertTrue(stateAfter(case.algorithm).isNormalized, case.name)
+        }
     }
 
     /** With the solved last layer they make up all of its 4! · 4! / 2 permutations, so none is missing or there twice. */
     @Test
     fun `PLL cases are all the ways to permute the last layer`() {
-        val states = AlgorithmSet.PLL.cases.map { case ->
-            val state = stateAfter(undo(case.algorithm))
-            assertTrue(state.isF2lSolved() && state.isLastLayerOriented(), case.name)
-            // A turn of the last layer before the algorithm, and one after it.
-            AUF.flatMap { after -> stateAfter("$after ${undo(case.algorithm)}").anyAuf { toFaceCube() } }.toSet()
+        val cases = mutableListOf<Set<String>>()
+        for (case in AlgorithmSet.PLL.cases) {
+            val undone = undo(case.algorithm)
+            val state = stateAfter(undone)
+            assertTrue(state.isF2lSolved(), case.name)
+            assertTrue(state.isLastLayerOriented(), case.name)
+
+            // A turn of the last layer before the case, and one after it.
+            val permutations = mutableSetOf<String>()
+            for (before in AUF) {
+                for (after in AUF) {
+                    permutations.add(stateAfter("$before $undone $after").toFaceCube())
+                }
+            }
+            cases.add(permutations)
         }
 
-        assertAllDifferent(states, solved = stateAfter("").anyAuf { toFaceCube() }, total = 288)
+        val solved = mutableSetOf<String>()
+        for (turn in AUF) {
+            solved.add(stateAfter(turn).toFaceCube())
+        }
+        assertAllDifferent(cases, solved, total = 288)
     }
 
     /** With the solved one they make up all 3³ · 2³ orientations of the last layer. */
     @Test
     fun `OLL cases are all the ways to orient the last layer`() {
-        val states = AlgorithmSet.OLL.cases.map { case ->
+        val cases = mutableListOf<Set<String>>()
+        for (case in AlgorithmSet.OLL.cases) {
             val state = stateAfter(undo(case.algorithm))
             assertTrue(state.isF2lSolved(), case.name)
-            state.anyAuf { orientation() }
+
+            val orientations = mutableSetOf<String>()
+            for (turn in AUF) {
+                orientations.add(state.after(turn).orientation())
+            }
+            cases.add(orientations)
         }
 
-        assertAllDifferent(states, solved = setOf(stateAfter("").orientation()), total = 216)
+        val solved = setOf(stateAfter("").orientation())
+        assertAllDifferent(cases, solved, total = 216)
     }
 
     /** With the solved one they make up all (5 · 3) · (5 · 2) ways to place a corner and an edge in the last layer or the slot. */
     @Test
     fun `F2L cases are all the ways to place the pair`() {
-        val states = AlgorithmSet.F2L.cases.map { case ->
+        val cases = mutableListOf<Set<String>>()
+        for (case in AlgorithmSet.F2L.cases) {
             val state = stateAfter(undo(case.algorithm))
             assertTrue(state.isF2lSolved(exceptSlot = true), case.name)
             assertFalse(state.isF2lSolved(), case.name)
-            state.anyAuf { pair() }
+
+            val places = mutableSetOf<String>()
+            for (turn in AUF) {
+                places.add(state.after(turn).pair())
+            }
+            cases.add(places)
         }
 
-        assertAllDifferent(states, solved = setOf(stateAfter("").pair()), total = 150)
+        val solved = setOf(stateAfter("").pair())
+        assertAllDifferent(cases, solved, total = 150)
     }
 
+    /** Whether the states of all [cases] and the [solved] ones are [total] in number, with none there twice. */
     private fun assertAllDifferent(cases: List<Set<String>>, solved: Set<String>, total: Int) {
-        val all = cases.flatten() + solved
+        val all = mutableListOf<String>()
+        for (states in cases) {
+            all.addAll(states)
+        }
+        all.addAll(solved)
+
         assertEquals(total, all.size)
         assertEquals(total, all.toSet().size)
+    }
+
+    private fun idsOf(set: AlgorithmSet): List<String> {
+        val ids = mutableListOf<String>()
+        for (case in set.cases) {
+            ids.add(case.id)
+        }
+        return ids
+    }
+
+    private fun numbersTo(last: Int): List<String> {
+        val numbers = mutableListOf<String>()
+        for (number in 1..last) {
+            numbers.add(number.toString())
+        }
+        return numbers
     }
 }

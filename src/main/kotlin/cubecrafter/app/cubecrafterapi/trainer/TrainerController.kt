@@ -36,7 +36,13 @@ class TrainerController(private val trainerService: TrainerService) {
     @Operation(summary = "List the cases of an algorithm set")
     fun cases(
         @Parameter(description = "pll, oll or f2l", example = "pll") @PathVariable set: String,
-    ): List<CaseResponse> = findSet(set).cases.map { it.toResponse() }
+    ): List<CaseResponse> {
+        val responses = mutableListOf<CaseResponse>()
+        for (case in findSet(set).cases) {
+            responses.add(toResponse(case))
+        }
+        return responses
+    }
 
     @GetMapping("/{set}/scrambles", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(
@@ -51,29 +57,52 @@ class TrainerController(private val trainerService: TrainerService) {
         @Parameter(description = "How many scrambles, 1 to 100") @RequestParam(defaultValue = "1") count: Int,
     ): ResponseEntity<TrainerScramblesResponse> {
         val algorithmSet = findSet(set)
-        val algorithmCase = case?.let {
-            algorithmSet.findCase(it) ?: throw ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Unknown case. $TRAINER_PATH/${algorithmSet.id} lists those of ${algorithmSet.name}.",
-            )
-        }
+        val algorithmCase = findCase(algorithmSet, case)
         if (count !in 1..MAX_COUNT) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "count must be between 1 and $MAX_COUNT")
         }
 
-        val scrambles = trainerService.generate(algorithmSet, algorithmCase, count).map {
-            TrainerScrambleResponse(it.case.toResponse(), it.scramble, imageLinks(Puzzle.THREE, it.scramble))
+        val scrambles = mutableListOf<TrainerScrambleResponse>()
+        for (generated in trainerService.generate(algorithmSet, algorithmCase, count)) {
+            val images = imageLinks(Puzzle.THREE, generated.scramble)
+            scrambles.add(TrainerScrambleResponse(toResponse(generated.case), generated.scramble, images))
         }
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .body(TrainerScramblesResponse(algorithmSet.id, scrambles))
     }
 
-    private fun findSet(id: String): AlgorithmSet =
-        AlgorithmSet.fromId(id) ?: throw ResponseStatusException(
-            HttpStatus.NOT_FOUND,
-            "Unknown algorithm set. The supported ones are ${AlgorithmSet.entries.joinToString { it.id }}.",
-        )
+    private fun findSet(id: String): AlgorithmSet {
+        val set = AlgorithmSet.fromId(id)
+        if (set == null) {
+            val supported = mutableListOf<String>()
+            for (entry in AlgorithmSet.entries) {
+                supported.add(entry.id)
+            }
+            throw ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Unknown algorithm set. The supported ones are ${supported.joinToString(", ")}.",
+            )
+        }
+        return set
+    }
 
-    private fun AlgorithmCase.toResponse() = CaseResponse(id, name)
+    /** The case of [set] with this [id], or null if the client didn't ask for one. */
+    private fun findCase(set: AlgorithmSet, id: String?): AlgorithmCase? {
+        if (id == null) {
+            return null
+        }
+        val case = set.findCase(id)
+        if (case == null) {
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unknown case. $TRAINER_PATH/${set.id} lists those of ${set.name}.",
+            )
+        }
+        return case
+    }
+
+    private fun toResponse(case: AlgorithmCase): CaseResponse {
+        return CaseResponse(case.id, case.name)
+    }
 }

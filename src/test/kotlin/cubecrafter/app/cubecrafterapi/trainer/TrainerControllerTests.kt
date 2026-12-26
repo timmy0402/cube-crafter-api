@@ -12,6 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.worldcubeassociation.tnoodle.puzzle.CubePuzzle.CubeState
 import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -36,7 +37,8 @@ class TrainerControllerTests(
     @EnumSource(AlgorithmSet::class)
     fun `every scramble leads to its case, on top of a solved rest`(set: AlgorithmSet) {
         for (case in set.cases) {
-            for ((_, scramble) in trainerService.generate(set, case, 3)) {
+            for (generated in trainerService.generate(set, case, 3)) {
+                val scramble = generated.scramble
                 val state = stateAfter(scramble)
                 assertTrue(state.isF2lSolved(exceptSlot = set == AlgorithmSet.F2L), "${case.name}: $scramble")
                 assertTrue(state.isSolvedBy(set, case), "${case.name}: $scramble")
@@ -47,12 +49,21 @@ class TrainerControllerTests(
     @ParameterizedTest
     @EnumSource(AlgorithmSet::class)
     fun `a scramble looks like any other and doesn't show the algorithm`(set: AlgorithmSet) {
-        for ((case, scramble) in trainerService.generate(set, null, 100)) {
+        for (generated in trainerService.generate(set, null, 100)) {
+            val case = generated.case
+            val scramble = generated.scramble
+            assertTrue(undo(case.algorithm) !in scramble, "${case.name}: $scramble")
+
             val moves = scramble.split(" ")
             assertTrue(moves.size in 17..21, scramble)
-            assertTrue(moves.all { it.matches(Regex("[RUFLDB]['2]?")) }, scramble)
-            assertTrue(moves.zipWithNext().none { (a, b) -> a[0] == b[0] }, "$scramble turns a face twice in a row")
-            assertTrue(undo(case.algorithm) !in scramble, "${case.name}: $scramble")
+
+            var lastFace = ' '
+            for (move in moves) {
+                assertTrue(move.matches(Regex("[RUFLDB]['2]?")), scramble)
+                val face = move[0]
+                assertTrue(face != lastFace, "$scramble turns a face twice in a row")
+                lastFace = face
+            }
         }
     }
 
@@ -60,9 +71,12 @@ class TrainerControllerTests(
     @ParameterizedTest
     @CsvSource("PLL, T, 8", "OLL, 27, 30", "F2L, 1, 30")
     fun `what a case leaves open is random`(set: AlgorithmSet, case: String, different: Int) {
-        val states = trainerService.generate(set, set.findCase(case), 40).map { stateAfter(it.scramble) }
+        val states = mutableSetOf<CubeState>()
+        for (generated in trainerService.generate(set, set.findCase(case), 40)) {
+            states.add(stateAfter(generated.scramble))
+        }
 
-        assertTrue(states.toSet().size >= different, "only ${states.toSet().size} different states")
+        assertTrue(states.size >= different, "only ${states.size} different states")
     }
 
     @Test
@@ -74,7 +88,8 @@ class TrainerControllerTests(
             jsonPath("$.scrambles.length()") { value(100) }
         }.andReturn().response.contentAsString
 
-        assertTrue(JsonPath.read<List<String>>(body, "$.scrambles[*].case.id").toSet().size > 20)
+        val ids: List<String> = JsonPath.read(body, "$.scrambles[*].case.id")
+        assertTrue(ids.toSet().size > 20, "$ids")
     }
 
     @Test
@@ -87,11 +102,14 @@ class TrainerControllerTests(
         }.andReturn().response.contentAsString
 
         // On U everything is white, the colour of U, and nothing of it is elsewhere.
-        val svg = mockMvc.get(URI(JsonPath.read(body, "$.scrambles[0].images.svg"))).andExpect {
+        val svgLink: String = JsonPath.read(body, "$.scrambles[0].images.svg")
+        val svg = mockMvc.get(URI(svgLink)).andExpect {
             status { isOk() }
         }.andReturn().response.contentAsString
         assertEquals(9, Regex("#ffffff").findAll(svg).count())
-        mockMvc.get(URI(JsonPath.read(body, "$.scrambles[0].images.png"))).andExpect {
+
+        val pngLink: String = JsonPath.read(body, "$.scrambles[0].images.png")
+        mockMvc.get(URI(pngLink)).andExpect {
             status { isOk() }
             content { contentType(MediaType.IMAGE_PNG) }
         }

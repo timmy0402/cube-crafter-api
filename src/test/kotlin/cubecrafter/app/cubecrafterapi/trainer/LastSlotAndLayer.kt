@@ -27,34 +27,71 @@ fun PuzzleState.after(moves: String): CubeState = applyAlgorithm(moves.trim()) a
 
 /** Whether everything but the last layer is solved, and the front right slot too unless [exceptSlot]. */
 fun CubeState.isF2lSolved(exceptSlot: Boolean = false): Boolean {
-    val free = (if (exceptSlot) lastLayer + slot else lastLayer).flatten().toSet()
+    val free = mutableSetOf<Int>()
+    for (piece in lastLayer) {
+        free.addAll(piece)
+    }
+    if (exceptSlot) {
+        for (piece in slot) {
+            free.addAll(piece)
+        }
+    }
+
     val stickers = toFaceCube()
-    return stickers.indices.all { it in free || stickers[it] == solvedStickers[it] }
+    for (place in stickers.indices) {
+        if (place !in free && stickers[place] != solvedStickers[place]) {
+            return false
+        }
+    }
+    return true
 }
 
 fun CubeState.isLastLayerOriented(): Boolean = toFaceCube().startsWith("U".repeat(9))
 
 /** Where the last layer's own colour is: what makes an OLL case. */
-fun CubeState.orientation(): String = toFaceCube().map { if (it == 'U') 'U' else '-' }.joinToString("")
+fun CubeState.orientation(): String = toFaceCube().replace(Regex("[^U]"), "-")
 
 /** Where the slot's corner and edge are, and how they are turned: what makes an F2L case. */
 fun CubeState.pair(): String {
     val stickers = toFaceCube()
-    return (lastLayer + slot).joinToString(" ") { piece ->
-        val colours = piece.map { stickers[it] }.joinToString("")
-        if ('U' in colours) "-" else colours
+    val pieces = mutableListOf<String>()
+    for (piece in lastLayer + slot) {
+        var colours = ""
+        for (place in piece) {
+            colours += stickers[place]
+        }
+        // A piece with the last layer's colour isn't part of the pair.
+        if ('U' in colours) {
+            pieces.add("-")
+        } else {
+            pieces.add(colours)
+        }
     }
+    return pieces.joinToString(" ")
 }
 
-/** What [describe] gives for the state after each turn of the last layer, so that turning it makes no difference. */
-fun CubeState.anyAuf(describe: CubeState.() -> String): Set<String> = AUF.map { after(it).describe() }.toSet()
-
 /** Whether [case]'s algorithm, after some turn of the last layer, completes the step that [set] is for. */
-fun CubeState.isSolvedBy(set: AlgorithmSet, case: AlgorithmCase): Boolean = AUF.any { auf ->
-    val end = after("$auf ${case.algorithm}")
-    when (set) {
-        AlgorithmSet.PLL -> AUF.any { end.after(it).toFaceCube() == solvedStickers }
-        AlgorithmSet.OLL -> end.isF2lSolved() && end.isLastLayerOriented()
-        AlgorithmSet.F2L -> end.isF2lSolved()
+fun CubeState.isSolvedBy(set: AlgorithmSet, case: AlgorithmCase): Boolean {
+    for (turn in AUF) {
+        val end = after("$turn ${case.algorithm}")
+        val solved = when (set) {
+            AlgorithmSet.PLL -> end.isSolvedByLastTurn()
+            AlgorithmSet.OLL -> end.isF2lSolved() && end.isLastLayerOriented()
+            AlgorithmSet.F2L -> end.isF2lSolved()
+        }
+        if (solved) {
+            return true
+        }
     }
+    return false
+}
+
+/** Whether the cube is solved, or only lacks a turn of the last layer. */
+private fun CubeState.isSolvedByLastTurn(): Boolean {
+    for (turn in AUF) {
+        if (after(turn).toFaceCube() == solvedStickers) {
+            return true
+        }
+    }
+    return false
 }

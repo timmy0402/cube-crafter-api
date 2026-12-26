@@ -10,7 +10,8 @@ private val SLICES = mapOf("M" to "L", "E" to "D", "S" to "F")
 /** On a 2x2, a wide turn is a turn of the whole cube. */
 private val TWO_BY_TWO_ROTATIONS = mapOf("x" to "Rw", "y" to "Uw", "z" to "Fw")
 
-private val LOWERCASE_WIDE_TURNS = "rufldb".associate { "$it" to "${it.uppercase()}w" }
+private val LOWERCASE_WIDE_TURNS =
+    mapOf("r" to "Rw", "u" to "Uw", "f" to "Fw", "l" to "Lw", "d" to "Dw", "b" to "Bw")
 
 /**
  * [move] in the notation TNoodle knows, if it is a common way to write a cube's
@@ -21,20 +22,53 @@ private val LOWERCASE_WIDE_TURNS = "rufldb".associate { "$it" to "${it.uppercase
  * people there. Nor do other puzzles: on a megaminx, R2 and R2' aren't the same.
  */
 internal fun toTNoodleMoves(puzzle: Puzzle, move: String): List<String> {
-    val cube = puzzle.registry.scrambler as? CubePuzzle ?: return listOf(move)
+    val cube = puzzle.registry.scrambler
+    if (cube !is CubePuzzle) {
+        return listOf(move)
+    }
 
-    val suffix = listOf("2'", "2", "'").firstOrNull(move::endsWith).orEmpty()
-    val name = move.removeSuffix(suffix)
-    val amount = if (suffix == "2'") "2" else suffix
-    val opposite = when (amount) {
-        "" -> "'"
-        "'" -> ""
-        else -> amount
+    // Split the move into its name and how far it turns: M2' is M and 2.
+    val name: String
+    val amount: String
+    if (move.endsWith("2'")) {
+        name = move.removeSuffix("2'")
+        amount = "2"
+    } else if (move.endsWith("2")) {
+        name = move.removeSuffix("2")
+        amount = "2"
+    } else if (move.endsWith("'")) {
+        name = move.removeSuffix("'")
+        amount = "'"
+    } else {
+        name = move
+        amount = ""
     }
-    return when (cube) {
-        is TwoByTwoCubePuzzle -> listOf((TWO_BY_TWO_ROTATIONS[name] ?: name) + amount)
-        is ThreeByThreeCubePuzzle -> SLICES[name]?.let { face -> listOf("${face}w$amount", face + opposite) }
-            ?: listOf((LOWERCASE_WIDE_TURNS[name] ?: name) + amount)
-        else -> listOf(name + amount)
+
+    if (cube is TwoByTwoCubePuzzle && name in TWO_BY_TWO_ROTATIONS) {
+        val wideTurn = TWO_BY_TWO_ROTATIONS.getValue(name)
+        return listOf(wideTurn + amount)
     }
+    if (cube is ThreeByThreeCubePuzzle && name in LOWERCASE_WIDE_TURNS) {
+        val wideTurn = LOWERCASE_WIDE_TURNS.getValue(name)
+        return listOf(wideTurn + amount)
+    }
+    if (cube is ThreeByThreeCubePuzzle && name in SLICES) {
+        // Turn the slice together with the face beside it, then the face back.
+        val face = SLICES.getValue(name)
+        val wideTurn = face + "w" + amount
+        val faceBack = face + opposite(amount)
+        return listOf(wideTurn, faceBack)
+    }
+    return listOf(name + amount)
+}
+
+/** How far to turn to take back a turn by [amount]. */
+private fun opposite(amount: String): String {
+    if (amount == "") {
+        return "'"
+    }
+    if (amount == "'") {
+        return ""
+    }
+    return amount
 }
