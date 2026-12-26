@@ -12,6 +12,8 @@ Base URL: `https://api.cubecrafter.app`. No key is needed. Interactive documenta
 | `GET /v1/puzzles/{id}/scrambles?count=1` | `count` (1–25) random scrambles, with links to their pictures |
 | `GET /v1/puzzles/{id}/image.svg?scramble=…` | A picture of the scrambled puzzle |
 | `GET /v1/puzzles/{id}/image.png?scramble=…&width=500` | The same as PNG. `width` (50–1000) is optional |
+| `GET /v1/puzzles/{id}/solution?scramble=…` | A solution, as `{"puzzle": "333", "solution": "U R U' R'"}` |
+| `GET /v1/puzzles/{id}/check?scramble=…&solution=…` | Whether the solution solves the scramble, as `{"puzzle": "333", "solved": true}` |
 
 `{id}` is a WCA event ID: `222`, `333`, `444`, `555`, `666`, `777`, `minx`, `pyram`, `sq1`, `skewb`, `clock`, `333bf`, `333fm`, `333oh`, `444bf`, `555bf`, `333mbf` or `fto` (Face Turning Octahedron, an official event from January 2027). Scrambles are those of the event: blindfolded ones end in a random orientation, for example. For `333mbf` each scramble is one cube of the attempt, so `count` is the number of cubes.
 
@@ -37,6 +39,8 @@ curl "https://api.cubecrafter.app/v1/puzzles/333/scrambles"
 Use the links as given, relative to the base URL. If you build one yourself, percent-encode the whole scramble: a megaminx one contains `++` and line breaks. Pictures never change, so they may be cached.
 
 Both pictures take `colors`, for a cube with other stickers: `&colors=U:ffffff,F:00ff00` gives each face named a colour as 6 hex digits. The `faces` in `/v1/puzzles` are the names to use. Faces left out keep their usual colour.
+
+Solutions are short ones found by a computer: not a human method, and not always the shortest there is. They start from the puzzle as the scramble leaves it, so don't turn a blindfolded scramble back first. Only `222`, the 3x3x3 events, `pyram` and `skewb` have a solver; any other puzzle is a 400. `check` works for every puzzle, and doesn't mind how a solved cube is held.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457) (`application/problem+json`), and `detail` says what is wrong. An unknown puzzle is a 404 and any other wrong parameter a 400. Clients are limited to 60 requests a minute (bursts of 30) and 4 at once; beyond that the answer is a plain-text 429.
 
