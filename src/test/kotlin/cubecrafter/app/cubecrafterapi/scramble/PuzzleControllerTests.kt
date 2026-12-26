@@ -29,9 +29,10 @@ class PuzzleControllerTests(
     fun `lists the puzzles by WCA event ID`() {
         mockMvc.get("/v1/puzzles").andExpect {
             status { isOk() }
-            jsonPath("$.length()") { value(11) }
+            jsonPath("$.length()") { value(18) }
             jsonPath("$[?(@.id == '333')].name") { value("3x3x3 Cube") }
             jsonPath("$[?(@.id == 'minx')].name") { value("Megaminx") }
+            jsonPath("$[?(@.id == '333mbf')].name") { value("3x3x3 Multi-Blind") }
         }
     }
 
@@ -53,7 +54,8 @@ class PuzzleControllerTests(
             content { contentTypeCompatibleWith("image/svg+xml") }
             header { string("Cache-Control", containsString("immutable")) }
         }.andReturn().response.contentAsString
-        assertEquals(scrambleService.drawSvg(puzzle, scramble), svg)
+        // Clients keep pictures for a year, so they must stay as TNoodle draws them.
+        assertEquals(puzzle.registry.scrambler.drawScramble(scramble, null).toString(), svg)
 
         val png = png(JsonPath.read(body, "$.scrambles[0].images.png"))
         assertTrue(png.width >= 50 && png.height >= 50, "${png.width}x${png.height}")
@@ -67,7 +69,34 @@ class PuzzleControllerTests(
 
         assertEquals(500, wide.width)
         assertEquals(natural.height * 500.0 / natural.width, wide.height.toDouble(), 5.0)
-        assertTrue(wide.distinctColours() > 3, "the picture is blank")
+        assertTrue(wide.colours().size > 3, "the picture is blank")
+    }
+
+    @ParameterizedTest
+    @EnumSource(Puzzle::class)
+    fun `every face listed for a puzzle can be given a colour`(puzzle: Puzzle) {
+        val body = mockMvc.get("/v1/puzzles").andReturn().response.contentAsString
+        val faces = JsonPath.read<List<List<String>>>(body, "$[?(@.id == '${puzzle.id}')].faces").single()
+        assertTrue(faces.isNotEmpty())
+
+        for (face in faces) {
+            assertTrue("#1a2b3c" in svg("/v1/puzzles/${puzzle.id}/image.svg?scramble=&colors=$face:1A2b3c"), face)
+        }
+    }
+
+    @Test
+    fun `faces without a colour of their own keep the usual one`() {
+        val usual = svg("/v1/puzzles/333/image.svg?scramble=R")
+        val custom = svg("/v1/puzzles/333/image.svg?scramble=R&colors=U:1a2b3c,F:000001")
+
+        // White is the usual U and green the usual F. No other face has either.
+        assertEquals(usual.replace("#ffffff", "#1a2b3c").replace("#00ff00", "#000001"), custom)
+    }
+
+    @Test
+    fun `a PNG is drawn in the colours asked for`() {
+        assertTrue(0x1A2B3C in png("/v1/puzzles/333/image.png?scramble=R&colors=U:1a2b3c").colours())
+        assertTrue(0x1A2B3C !in png("/v1/puzzles/333/image.png?scramble=R").colours())
     }
 
     @Test
@@ -78,6 +107,22 @@ class PuzzleControllerTests(
 
         assertEquals(25, scrambles.size)
         assertEquals(25, scrambles.toSet().size)
+    }
+
+    /** Only the turns that reorient the cube match [turn]. One scramble in 24 needs none, so five of them always have one. */
+    @ParameterizedTest
+    @CsvSource("333bf, [RUF]w", "333mbf, [RUF]w", "444bf, [xyz]", "555bf, 3[RUF]w")
+    fun `blindfolded scrambles end in a random orientation`(id: String, turn: String) {
+        val scrambles = scrambleService.generate(assertNotNull(Puzzle.fromId(id)), 5)
+
+        assertTrue(scrambles.any { Regex("$turn['2]?$").containsMatchIn(it) }, "$scrambles")
+    }
+
+    @Test
+    fun `fewest moves scrambles are padded as the WCA's are`() {
+        val scramble = scrambleService.generate(Puzzle.THREE_FEWEST_MOVES, 1).single()
+
+        assertTrue(scramble.startsWith("R' U' F ") && scramble.endsWith(" R' U' F"), scramble)
     }
 
     @Test
@@ -101,6 +146,16 @@ class PuzzleControllerTests(
         "/v1/puzzles/sq1/image.png?scramble=garbage,     400, Not a valid Square-1 scramble",
         "/v1/puzzles/333/image.png?scramble=R&width=49,  400, width must be between 50 and 1000",
         "/v1/puzzles/333/image.png?scramble=R&width=1001,400, width must be between 50 and 1000",
+        "/v1/puzzles/333/image.svg?scramble=R&colors=X:ffffff,        400, 'Unknown face X in colors. 3x3x3 Cube has B, D, F, L, R, U.'",
+        "/v1/puzzles/pyram/image.png?scramble=R&colors=U:ffffff,      400, 'Unknown face U in colors. Pyraminx has D, F, L, R.'",
+        "'/v1/puzzles/333/image.svg?scramble=R&colors=U:ffffff,U:000000', 400, colors gives the face U twice",
+        "/v1/puzzles/333/image.svg?scramble=R&colors=,                400, colors must be face:rrggbb pairs",
+        "/v1/puzzles/333/image.svg?scramble=R&colors=U:%2Bfffff,      400, colors must be face:rrggbb pairs",
+        "/v1/puzzles/333/image.svg?scramble=R&colors=U:-fffff,        400, colors must be face:rrggbb pairs",
+        "/v1/puzzles/333/image.svg?scramble=R&colors=U:fff,           400, colors must be face:rrggbb pairs",
+        "/v1/puzzles/333/image.svg?scramble=R&colors=U:%23ffffff,     400, colors must be face:rrggbb pairs",
+        "'/v1/puzzles/333/image.svg?scramble=R&colors=U:ffffff,',     400, colors must be face:rrggbb pairs",
+        "/v1/puzzles/333/image.png?scramble=R&colors=white,           400, colors must be face:rrggbb pairs",
     )
     fun `a wrong request gets a problem that says what is wrong`(url: String, status: Int, detail: String) {
         // An <img> tag asks for images only: the problem must still come back as JSON.
@@ -141,9 +196,15 @@ class PuzzleControllerTests(
     fun `the OpenAPI description lists every endpoint`() {
         mockMvc.get("/v3/api-docs").andExpect {
             status { isOk() }
-            jsonPath("$.paths.length()") { value(4) }
+            jsonPath("$.paths.length()") { value(8) }
         }
     }
+
+    private fun svg(url: String): String =
+        mockMvc.get(URI(url)).andExpect {
+            status { isOk() }
+            header { string("Cache-Control", containsString("immutable")) }
+        }.andReturn().response.contentAsString
 
     private fun png(url: String): BufferedImage {
         val bytes = mockMvc.get(URI(url)).andExpect {
@@ -154,6 +215,7 @@ class PuzzleControllerTests(
         return assertNotNull(ImageIO.read(bytes.inputStream()), "not a readable PNG")
     }
 
-    private fun BufferedImage.distinctColours(): Int =
-        (0 until width).flatMap { x -> (0 until height).map { y -> getRGB(x, y) } }.toSet().size
+    /** Every colour in the picture, as 0xRRGGBB. */
+    private fun BufferedImage.colours(): Set<Int> =
+        (0 until width).flatMap { x -> (0 until height).map { y -> getRGB(x, y) and 0xFFFFFF } }.toSet()
 }
