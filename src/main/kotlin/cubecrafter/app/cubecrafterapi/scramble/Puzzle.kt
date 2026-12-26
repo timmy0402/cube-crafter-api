@@ -17,9 +17,9 @@ enum class Puzzle(
     val displayName: String,
     val registry: PuzzleRegistry,
     /**
-     * How many moves are enough to solve any state, or null if TNoodle has no
-     * real solver for the puzzle. Never call solveIn on those: its generic
-     * search runs for minutes or fills the memory, which stops the server.
+     * How many moves are enough to solve any state, or null if TNoodle can't
+     * solve the puzzle quickly. Never call solveIn on those: it may not come
+     * back, or fill the memory, which stops the server.
      */
     val maxSolutionLength: Int? = null,
 ) {

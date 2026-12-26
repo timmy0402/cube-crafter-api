@@ -13,12 +13,11 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
-import org.springframework.web.util.UriComponentsBuilder
 import org.worldcubeassociation.tnoodle.scrambles.InvalidScrambleException
 import org.worldcubeassociation.tnoodle.svglite.Color
 import java.time.Duration
 
-private const val PUZZLES_PATH = "/v1/puzzles"
+internal const val PUZZLES_PATH = "/v1/puzzles"
 private const val SVG = "image/svg+xml"
 
 /** At about 200 ms per 3x3 scramble, 25 keep a CPU busy for 5 seconds. */
@@ -53,9 +52,6 @@ data class ScramblesResponse(val puzzle: String, val scrambles: List<ScrambleRes
 
 data class ScrambleResponse(val scramble: String, val images: ImageLinks)
 
-/** Links to the scramble's picture, relative to the API's address. */
-data class ImageLinks(val svg: String, val png: String)
-
 @RestController
 @RequestMapping(PUZZLES_PATH)
 @Tag(name = "Puzzles", description = "WCA scrambles, pictures of the scrambled puzzle, and solutions")
@@ -65,8 +61,7 @@ class PuzzleController(
 ) {
     @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(summary = "List the supported WCA events")
-    fun puzzles(): List<PuzzleResponse> = 
-        Puzzle.entries.map { PuzzleResponse(it.id, it.displayName, it.faces) }
+    fun puzzles(): List<PuzzleResponse> = Puzzle.entries.map { PuzzleResponse(it.id, it.displayName, it.faces) }
 
     @GetMapping("/{id}/scrambles", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(summary = "Generate random WCA scrambles, with links to their pictures")
@@ -175,17 +170,6 @@ class PuzzleController(
             if (put(face, Color(hex.toInt(radix = 16))) != null) throw badRequest("colors gives the face $face twice")
         }
     }
-
-    private fun imageLinks(puzzle: Puzzle, scramble: String) =
-        ImageLinks(svg = imageLink(puzzle, "svg", scramble), png = imageLink(puzzle, "png", scramble))
-
-    /** Encodes every reserved character of the scramble: a bare "+", as in megaminx's "R++", would be read as a space. */
-    private fun imageLink(puzzle: Puzzle, format: String, scramble: String): String =
-        UriComponentsBuilder.fromPath("$PUZZLES_PATH/{id}/image.{format}")
-            .queryParam("scramble", "{scramble}")
-            .encode()
-            .buildAndExpand(puzzle.id, format, scramble)
-            .toUriString()
 
     private fun badRequest(detail: String, cause: Throwable? = null) =
         ResponseStatusException(HttpStatus.BAD_REQUEST, detail, cause)

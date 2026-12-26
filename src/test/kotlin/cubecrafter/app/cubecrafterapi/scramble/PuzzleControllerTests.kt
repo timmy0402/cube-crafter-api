@@ -196,7 +196,7 @@ class PuzzleControllerTests(
     fun `the OpenAPI description lists every endpoint`() {
         mockMvc.get("/v3/api-docs").andExpect {
             status { isOk() }
-            jsonPath("$.paths.length()") { value(6) }
+            jsonPath("$.paths.length()") { value(8) }
         }
     }
 
