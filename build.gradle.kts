@@ -25,7 +25,10 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
-    implementation("org.worldcubeassociation.tnoodle:lib-scrambles:0.20.2")
+    implementation("org.worldcubeassociation.tnoodle:lib-scrambles:0.20.2") {
+        // For calling TNoodle from JavaScript. Exportable.kt has the one type needed without it.
+        exclude(group = "org.timepedia.exporter", module = "gwtexporter")
+    }
     implementation("org.apache.xmlgraphics:batik-transcoder:1.20")
     // The transcoder finds its PNG encoder here at runtime.
     runtimeOnly("org.apache.xmlgraphics:batik-codec:1.20")

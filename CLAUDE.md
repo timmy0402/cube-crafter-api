@@ -46,6 +46,7 @@ In `trainer/`, `AlgorithmSet` holds the PLL, OLL and F2L cases with an algorithm
 - **Tests prove the trainer's cases, but not their names.** If you change a case's name or number in `AlgorithmSet`, check it against the source named there.
 - **Solutions to check are part of the URL.** Their length limit in `PuzzleController` and `server.max-http-request-header-size` have to change together. MockMvc doesn't know the latter, so `LongUrlTests` starts a real server.
 - **`isSolved` of TNoodle's FTO is wrong for one that is turned as a whole.** Use `ScrambleService.isSolved`.
+- **`org.timepedia.exporter.client.Exportable` looks unused, but no puzzle loads without it.** It stands in for gwtexporter, a TNoodle dependency that `build.gradle.kts` excludes because it declares no licence. If a TNoodle upgrade ends in a missing `org.timepedia` class, TNoodle has started to use another type of it.
 - **Tests run concurrently** and share their application contexts (`src/test/resources/junit-platform.properties`), so they must not change shared state.
 
 Spring Boot 4 moved some packages: `AutoConfigureMockMvc` is in `org.springframework.boot.webmvc.test.autoconfigure`, and Jackson 3 is `tools.jackson`.
