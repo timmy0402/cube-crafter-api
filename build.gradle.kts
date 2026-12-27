@@ -26,6 +26,8 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation("org.worldcubeassociation.tnoodle:lib-scrambles:0.20.2")
+    // The 4x4x4 solver lib-scrambles uses. Keep both at the same version.
+    implementation("org.worldcubeassociation.tnoodle:scrambler-threephase:0.20.2")
     implementation("org.apache.xmlgraphics:batik-transcoder:1.20")
     // The transcoder finds its PNG encoder here at runtime.
     runtimeOnly("org.apache.xmlgraphics:batik-codec:1.20")

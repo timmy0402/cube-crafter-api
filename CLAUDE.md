@@ -26,7 +26,7 @@ There is no linter.
 
 One package per feature under `cubecrafter.app.cubecrafterapi`: `scramble/` and `trainer/`. `web/` holds settings shared by all.
 
-In `scramble/`, `PuzzleController` owns everything about HTTP: limits, error statuses, caching and image links. `ScrambleService` wraps TNoodle (`org.worldcubeassociation.tnoodle`), which generates scrambles, draws them as SVG and solves some of them. `PngRenderer` turns that SVG into a PNG with Batik.
+In `scramble/`, `PuzzleController` owns everything about HTTP: limits, error statuses, caching and image links. `ScrambleService` wraps TNoodle (`org.worldcubeassociation.tnoodle`), which generates scrambles, draws them as SVG and solves some of them. `FourByFourSolver` calls the solver inside TNoodle's 4x4 scrambler directly. `PngRenderer` turns that SVG into a PNG with Batik.
 
 In `trainer/`, `AlgorithmSet` holds the PLL, OLL and F2L cases with an algorithm each, and `TrainerService` builds scrambles that lead to them. `TrainerController` links to the pictures of `scramble/`.
 
@@ -40,7 +40,8 @@ In `trainer/`, `AlgorithmSet` holds the PLL, OLL and F2L cases with an algorithm
 
 - **Keep virtual threads off and the Tomcat thread count low.** TNoodle keeps a costly solver per thread, and scrambles are CPU work: a 3x3 one takes about 200 ms by design. That is also why `count` stops at 25. A trainer scramble takes 2 to 4 ms, so there it stops at 100.
 - **A path outside `/v1/` isn't reachable in production** until it is added to the router rule in `deploy/lightsail/traefik/dynamic.yml`. CORS (`WebConfig`) and the OpenAPI description (`springdoc.paths-to-match`) cover only `/v1/**` too.
-- **Never call TNoodle's `solveIn` on a puzzle without a `maxSolutionLength`.** On a Square-1 it can go on for longer than anybody waits, and on a 4x4 it fills the memory, which makes the JVM exit.
+- **Never call TNoodle's `solveIn` on a puzzle without a `maxSolutionLength`.** On a Square-1 it can go on for longer than anybody waits, and on a 4x4 it fills the memory, which makes the JVM exit. `Puzzle.hasSolver` says what `ScrambleService.solve` can take.
+- **TNoodle's 4x4 solver (`cs.threephase.Search`) skips moves it doesn't know, without an error.** It ignores `x`, `y` and `z` and reads `3Rw` as `Rw`, so `FourByFourSolver` translates those first. Its version in `build.gradle.kts` must be that of `lib-scrambles`.
 - **The runtime image needs fonts**, because megaminx pictures contain text. Don't switch it to Alpine or distroless. The unit tests can't catch this; CI draws a megaminx inside the image.
 - **Adding an endpoint or puzzle** changes the counts asserted in `PuzzleControllerTests` (8 paths, 18 puzzles) and the tables in `README.md`.
 - **Tests prove the trainer's cases, but not their names.** If you change a case's name or number in `AlgorithmSet`, check it against the source named there.

@@ -2,6 +2,7 @@ package cubecrafter.app.cubecrafterapi.scramble
 
 import org.springframework.stereotype.Service
 import org.worldcubeassociation.tnoodle.scrambles.AlgorithmBuilder
+import org.worldcubeassociation.tnoodle.scrambles.AlgorithmBuilder.MergingMode
 import org.worldcubeassociation.tnoodle.scrambles.InvalidMoveException
 import org.worldcubeassociation.tnoodle.scrambles.InvalidScrambleException
 import org.worldcubeassociation.tnoodle.scrambles.Puzzle.PuzzleState
@@ -27,6 +28,8 @@ class ScrambleService {
 
     /** A solved FTO in all 12 orientations that face turns can leave it in. */
     private val solvedFtos: Set<PuzzleState> by lazy { findSolvedFtos() }
+
+    private val fourByFourSolver by lazy { FourByFourSolver() }
 
     /** Generates [count] random WCA scrambles. A 3x3 one takes about 200 ms, by tnoodle's design. */
     fun generate(puzzle: Puzzle, count: Int): List<String> =
@@ -94,18 +97,23 @@ class ScrambleService {
     }
 
     /**
-     * Solves the state [scramble] leaves [puzzle] in, within a few milliseconds.
-     * The puzzle must have a [Puzzle.maxSolutionLength].
+     * Solves the state [scramble] leaves [puzzle] in, within a few milliseconds,
+     * or usually 100 to 200 for a 4x4x4. The puzzle must have a solver, see
+     * [Puzzle.hasSolver].
      */
     @Throws(RefusedMoveException::class)
     fun solve(puzzle: Puzzle, scramble: String): String {
-        val maxLength = puzzle.maxSolutionLength
-        if (maxLength == null) {
+        if (!puzzle.hasSolver) {
             throw IllegalArgumentException("${puzzle.id} has no solver")
         }
 
         val state = applyMoves(puzzle, scramble)
-        val solution = state.solveIn(maxLength)
+        val solution: String?
+        if (puzzle.isFourByFour) {
+            solution = solveFourByFour(puzzle, scramble, state)
+        } else {
+            solution = state.solveIn(puzzle.maxSolutionLength!!)
+        }
         if (solution == null) {
             throw IllegalStateException("No ${puzzle.id} solution for $scramble")
         }
@@ -115,5 +123,25 @@ class ScrambleService {
             throw IllegalStateException("Wrong ${puzzle.id} solution $solution for $scramble")
         }
         return solution
+    }
+
+    /** Solves the [state] that the [scramble], already checked, leaves a 4x4x4 in. */
+    private fun solveFourByFour(puzzle: Puzzle, scramble: String, state: PuzzleState): String {
+        if (state.isSolved) {
+            return ""
+        }
+
+        val moves = mutableListOf<String>()
+        for (move in AlgorithmBuilder.splitAlgorithm(scramble.trim())) {
+            moves.addAll(toTNoodleMoves(puzzle, move))
+        }
+
+        // The solver works in steps, and one can end with the face the next
+        // starts with. This makes one turn of such a pair.
+        val merged = AlgorithmBuilder(MergingMode.CANONICALIZE_MOVES, state)
+        for (move in fourByFourSolver.solve(moves)) {
+            merged.appendMove(move)
+        }
+        return merged.toString()
     }
 }
