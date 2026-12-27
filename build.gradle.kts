@@ -19,6 +19,12 @@ repositories {
     mavenCentral()
 }
 
+// Pins every dependency in gradle.lockfile, which security scanners read too.
+// After changing one: ./gradlew dependencies --write-locks
+dependencyLocking {
+    lockAllConfigurations()
+}
+
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")

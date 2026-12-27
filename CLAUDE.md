@@ -18,6 +18,7 @@ On Windows PowerShell use `.\gradlew` in place of `./gradlew`.
 ./gradlew test --tests "*PuzzleControllerTests"     # one class
 ./gradlew test --tests "*PuzzleControllerTests.puzzle IDs ignore case"   # one test, by its full name
 docker build -t cube-crafter-api:dev .              # doesn't run the tests
+./gradlew dependencies --write-locks                # after changing a dependency, see below
 ```
 
 There is no linter.
@@ -47,6 +48,7 @@ In `trainer/`, `AlgorithmSet` holds the PLL, OLL and F2L cases with an algorithm
 - **Solutions to check are part of the URL.** Their length limit in `PuzzleController` and `server.max-http-request-header-size` have to change together. MockMvc doesn't know the latter, so `LongUrlTests` starts a real server.
 - **`isSolved` of TNoodle's FTO is wrong for one that is turned as a whole.** Use `ScrambleService.isSolved`.
 - **`org.timepedia.exporter.client.Exportable` looks unused, but no puzzle loads without it.** It stands in for gwtexporter, a TNoodle dependency that `build.gradle.kts` excludes because it declares no licence. If a TNoodle upgrade ends in a missing `org.timepedia` class, TNoodle has started to use another type of it.
+- **`gradle.lockfile` pins every dependency, indirect ones too.** After changing one in `build.gradle.kts`, regenerate it with the command above and commit it, or the build fails with "not part of the dependency lock state". The Docker build has to copy it, or it runs without the locks.
 - **Tests run concurrently** and share their application contexts (`src/test/resources/junit-platform.properties`), so they must not change shared state.
 
 Spring Boot 4 moved some packages: `AutoConfigureMockMvc` is in `org.springframework.boot.webmvc.test.autoconfigure`, and Jackson 3 is `tools.jackson`.
