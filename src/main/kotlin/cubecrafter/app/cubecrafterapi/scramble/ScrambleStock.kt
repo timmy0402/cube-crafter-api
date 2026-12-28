@@ -1,9 +1,9 @@
 package cubecrafter.app.cubecrafterapi.scramble
 
-import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.context.event.ContextClosedEvent
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import org.worldcubeassociation.tnoodle.scrambles.PuzzleRegistry
@@ -46,7 +46,8 @@ class ScrambleStock(@Value("\${scrambles.stock-size}") private val size: Int) {
         thread.start()
     }
 
-    @PreDestroy
+    /** Stops when the shutdown begins. @PreDestroy would come only after the last requests, which need the CPU. */
+    @EventListener(ContextClosedEvent::class)
     fun stop() {
         thread.interrupt()
     }
@@ -82,7 +83,8 @@ class ScrambleStock(@Value("\${scrambles.stock-size}") private val size: Int) {
                 try {
                     val scramble = registry.scrambler.generateWcaScramble(random)
                     ready.getValue(registry).add(scramble)
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
+                    // Errors too: one that ended this thread would leave every puzzle without a stock.
                     log.error("Could not make a {} scramble for the stock", registry, e)
                     missing.add(registry)
                     Thread.sleep(PAUSE_AFTER_ERROR_MS)
