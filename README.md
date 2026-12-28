@@ -19,6 +19,8 @@ Base URL: `https://api.cubecrafter.app`. No key is needed. Interactive documenta
 
 `{id}` is a WCA event ID: `222`, `333`, `444`, `555`, `666`, `777`, `minx`, `pyram`, `sq1`, `skewb`, `clock`, `333bf`, `333fm`, `333oh`, `444bf`, `555bf`, `333mbf` or `fto` (Face Turning Octahedron, an official event from January 2027). Scrambles are those of the event: blindfolded ones end in a random orientation, for example. For `333mbf` each scramble is one cube of the attempt, so `count` is the number of cubes.
 
+The API keeps 25 scrambles of each puzzle ready and replaces those it gives out, so the first 25 come at once. Any more have to be made first, which can take several seconds.
+
 ```sh
 curl "https://api.cubecrafter.app/v1/puzzles/333/scrambles"
 ```
@@ -88,6 +90,8 @@ internet ── 443 ── traefik ──┐
 ```
 
 Traefik handles HTTPS and the rate limits. The bot calls the API directly, so it isn't limited. The API isn't on the database's network.
+
+After each deploy the API uses its CPU for about 40 seconds to get the scrambles ready. It answers requests meanwhile, but more slowly.
 
 One-time setup:
 
