@@ -19,6 +19,8 @@ Base URL: `https://api.cubecrafter.app`. No key is needed. Interactive documenta
 
 `{id}` is a WCA event ID: `222`, `333`, `444`, `555`, `666`, `777`, `minx`, `pyram`, `sq1`, `skewb`, `clock`, `333bf`, `333fm`, `333oh`, `444bf`, `555bf`, `333mbf` or `fto` (Face Turning Octahedron, an official event from January 2027). Scrambles are those of the event: blindfolded ones end in a random orientation, for example. For `333mbf` each scramble is one cube of the attempt, so `count` is the number of cubes.
 
+The API keeps 25 scrambles of each puzzle ready, for all clients together, and replaces those it gives out. So the first 25 usually come at once, and any more have to be made first, which can take several seconds. `333` and `333oh` share their 25, and so do `333bf` and `333mbf`.
+
 ```sh
 curl "https://api.cubecrafter.app/v1/puzzles/333/scrambles"
 ```
@@ -89,8 +91,10 @@ internet ── 443 ── traefik ──┐
 
 Traefik handles HTTPS and the rate limits. The bot calls the API directly, so it isn't limited. The API isn't on the database's network.
 
+After each deploy the API uses its CPU for about 40 seconds to get the scrambles ready. It answers requests meanwhile, but more slowly.
+
 One-time setup:
 
-1. Check the instance has about 400 MB of memory free (`free -m`) and nothing on ports 80 and 443 (`sudo ss -ltnp`).
+1. Check the instance has at least 512 MB of memory free (`free -m`), which is the API's limit, and nothing on ports 80 and 443 (`sudo ss -ltnp`).
 2. Open ports 80 and 443 in the Lightsail firewall, and point a DNS `A` record for `api.cubecrafter.app` to the instance's static IP.
 3. In the GitHub repository, create an environment named `production` with the secrets `LIGHTSAIL_HOST`, `LIGHTSAIL_USER`, `LIGHTSAIL_SSH_KEY`, `LIGHTSAIL_HOST_KEY` and `ACME_EMAIL` (for the Let's Encrypt account).

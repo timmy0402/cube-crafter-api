@@ -22,15 +22,28 @@ class RefusedMoveException(val number: Int, val move: String, cause: Throwable) 
     Exception("Move $number, $move, was refused", cause)
 
 @Service
-class ScrambleService {
+class ScrambleService(private val stock: ScrambleStock) {
     private val random = SecureRandom()
 
     /** A solved FTO in all 12 orientations that face turns can leave it in. */
     private val solvedFtos: Set<PuzzleState> by lazy { findSolvedFtos() }
 
-    /** Generates [count] random WCA scrambles. A 3x3 one takes about 200 ms, by tnoodle's design. */
-    fun generate(puzzle: Puzzle, count: Int): List<String> =
-        List(count) { puzzle.registry.scrambler.generateWcaScramble(random) }
+    /**
+     * Gives [count] random WCA scrambles: those in stock at once, and the rest as
+     * they are made. A 3x3 one takes about 200 ms to make, by tnoodle's design.
+     */
+    fun generate(puzzle: Puzzle, count: Int): List<String> {
+        val scrambles = mutableListOf<String>()
+        for (number in 1..count) {
+            // Asked each time, as the stock is filled up meanwhile.
+            var scramble = stock.take(puzzle)
+            if (scramble == null) {
+                scramble = puzzle.registry.scrambler.generateWcaScramble(random)
+            }
+            scrambles.add(scramble)
+        }
+        return scrambles
+    }
 
     /**
      * Draws the state [scramble] leaves a solved puzzle in, as an SVG document.

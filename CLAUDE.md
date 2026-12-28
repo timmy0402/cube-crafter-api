@@ -31,6 +31,7 @@ In `scramble/`, `PuzzleController` owns everything about HTTP: limits, error sta
 
 In `trainer/`, `AlgorithmSet` holds the PLL, OLL and F2L cases with an algorithm each, and `TrainerService` builds scrambles that lead to them. `TrainerController` links to the pictures of `scramble/`.
 
+- **Scrambles are made before anyone asks.** One thread in `ScrambleStock` keeps 25 ready for each of TNoodle's scramblers (`333` and `333oh` share one) and replaces those that are taken. `ScrambleService` takes from the stock first and makes the rest during the request.
 - **Scrambles and pictures are separate requests.** A scramble response only links to its pictures, which are drawn when the link is opened. A picture depends on nothing but its URL, so it is served as `immutable`: clients keep an old picture for up to a year if the drawing changes.
 - **Image links are built by the server** because megaminx scrambles contain `++` and line breaks, which must be percent-encoded. They are relative, so they work on both the public and the Docker network address.
 - **`Puzzle` is a hand-written list of WCA events.** Its `id` is the WCA event ID used in URLs, not the enum name or TNoodle's. Several events share one of TNoodle's puzzles, and `PuzzleRegistry` has a variant we don't offer.
@@ -40,6 +41,8 @@ In `trainer/`, `AlgorithmSet` holds the PLL, OLL and F2L cases with an algorithm
 ## Things that are easy to break
 
 - **Keep virtual threads off and the Tomcat thread count low.** TNoodle keeps a costly solver per thread, and scrambles are CPU work: a 3x3 one takes about 200 ms by design. That is also why `count` stops at 25. A trainer scramble takes 2 to 4 ms, so there it stops at 100.
+- **Every scramble has to be the untouched result of TNoodle's `generateWcaScramble`**, in the stock too. Don't write or tune a generator to make them faster.
+- **The stock is off in tests**, or every application context would keep a CPU busy. `src/test/resources/config/application.properties` does that. It has to be in `config/`: directly in `resources/` it would replace the main file instead of adding to it. Only `ScrambleStockTests` has a stock, of 2.
 - **A path outside `/v1/` isn't reachable in production** until it is added to the router rule in `deploy/lightsail/traefik/dynamic.yml`. CORS (`WebConfig`) and the OpenAPI description (`springdoc.paths-to-match`) cover only `/v1/**` too.
 - **Never call TNoodle's `solveIn` on a puzzle without a `maxSolutionLength`.** On a Square-1 it can go on for longer than anybody waits, and on a 4x4 it fills the memory, which makes the JVM exit.
 - **The runtime image needs fonts**, because megaminx pictures contain text. Don't switch it to Alpine or distroless. The unit tests can't catch this; CI draws a megaminx inside the image.
@@ -58,6 +61,6 @@ Spring Boot 4 moved some packages: `AutoConfigureMockMvc` is in `org.springframe
 A push to `master` runs CI, which sends the image to a Lightsail instance over SSH and runs `deploy/lightsail/deploy.sh` there. That script goes back to the previous container if the new one doesn't become healthy.
 
 - The instance also runs the Go bot and its database. The container's memory and CPU limits protect them, and the API must not join the database's Docker network (`cubecrafter`); its own is `cubecrafter-api`.
-- The container name `cube-crafter-api` is the address Traefik uses, and the one the Go bot is to use once it moves off the Azure Function (as of December 2026, both bots still call that).
+- The container name `cube-crafter-api` is the address Traefik uses, and the Go bot too since it moved off the Azure Function on 2026-12-25. The Python bot still calls the Function (as of December 2026).
 - CI also copies `deploy/lightsail/traefik/` to the instance. Traefik reloads `dynamic.yml` (routes, limits) by itself; `up.sh` restarts it only when its own options change.
 - Traefik's `inFlightReq` counts all clients together unless `sourceCriterion` is set, so keep it.
