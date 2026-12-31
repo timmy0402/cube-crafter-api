@@ -3,7 +3,7 @@
 # Build stage. The cache mount keeps Gradle and the dependencies between builds.
 FROM eclipse-temurin:21-jdk-noble AS build
 WORKDIR /src
-COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.lockfile ./
 COPY gradle gradle
 COPY src src
 RUN --mount=type=cache,target=/root/.gradle \
