@@ -35,6 +35,8 @@ dependencies {
         // For calling TNoodle from JavaScript. Exportable.kt has the one type needed without it.
         exclude(group = "org.timepedia.exporter", module = "gwtexporter")
     }
+    // The 4x4x4 solver lib-scrambles uses. Keep both at the same version.
+    implementation("org.worldcubeassociation.tnoodle:scrambler-threephase:0.20.2")
     implementation("org.apache.xmlgraphics:batik-transcoder:1.20")
     // The transcoder finds its PNG encoder here at runtime.
     runtimeOnly("org.apache.xmlgraphics:batik-codec:1.20")

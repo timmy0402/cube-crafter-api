@@ -17,9 +17,9 @@ enum class Puzzle(
     val displayName: String,
     val registry: PuzzleRegistry,
     /**
-     * How many moves are enough to solve any state, or null if TNoodle can't
-     * solve the puzzle quickly. Never call solveIn on those: it may not come
-     * back, or fill the memory, which stops the server.
+     * How many moves are enough for TNoodle's solveIn to solve any state, or
+     * null if it can't do so quickly. Never call solveIn on those: it may not
+     * come back, or fill the memory, which stops the server.
      */
     val maxSolutionLength: Int? = null,
 ) {
@@ -51,6 +51,14 @@ enum class Puzzle(
             val names = registry.scrambler.faceNames
             return names.asList()
         }
+
+    /** Whether it is solved by [FourByFourSolver] rather than TNoodle's solveIn. */
+    val isFourByFour: Boolean
+        get() = this == FOUR || this == FOUR_BLINDFOLDED
+
+    /** Whether [ScrambleService.solve] can solve it. */
+    val hasSolver: Boolean
+        get() = maxSolutionLength != null || isFourByFour
 
     companion object {
         private val byId = entries.associateBy { it.id }

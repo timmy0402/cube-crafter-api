@@ -13,6 +13,23 @@ private val TWO_BY_TWO_ROTATIONS = mapOf("x" to "Rw", "y" to "Uw", "z" to "Fw")
 private val LOWERCASE_WIDE_TURNS =
     mapOf("r" to "Rw", "u" to "Uw", "f" to "Fw", "l" to "Lw", "d" to "Dw", "b" to "Bw")
 
+/** A cube's move split in two: Rw2 is the [name] Rw and the [amount] 2. */
+internal data class CubeMove(val name: String, val amount: String)
+
+/** Splits a cube's move into its name and how far it turns. R2' turns as far as R2. */
+internal fun splitMove(move: String): CubeMove {
+    if (move.endsWith("2'")) {
+        return CubeMove(move.removeSuffix("2'"), "2")
+    }
+    if (move.endsWith("2")) {
+        return CubeMove(move.removeSuffix("2"), "2")
+    }
+    if (move.endsWith("'")) {
+        return CubeMove(move.removeSuffix("'"), "'")
+    }
+    return CubeMove(move, "")
+}
+
 /**
  * [move] in the notation TNoodle knows, if it is a common way to write a cube's
  * move that TNoodle doesn't: M, E, S and lowercase wide turns on a 3x3, x, y
@@ -27,22 +44,7 @@ internal fun toTNoodleMoves(puzzle: Puzzle, move: String): List<String> {
         return listOf(move)
     }
 
-    // Split the move into its name and how far it turns: M2' is M and 2.
-    val name: String
-    val amount: String
-    if (move.endsWith("2'")) {
-        name = move.removeSuffix("2'")
-        amount = "2"
-    } else if (move.endsWith("2")) {
-        name = move.removeSuffix("2")
-        amount = "2"
-    } else if (move.endsWith("'")) {
-        name = move.removeSuffix("'")
-        amount = "'"
-    } else {
-        name = move
-        amount = ""
-    }
+    val (name, amount) = splitMove(move)
 
     if (cube is TwoByTwoCubePuzzle && name in TWO_BY_TWO_ROTATIONS) {
         val wideTurn = TWO_BY_TWO_ROTATIONS.getValue(name)
@@ -63,7 +65,7 @@ internal fun toTNoodleMoves(puzzle: Puzzle, move: String): List<String> {
 }
 
 /** How far to turn to take back a turn by [amount]. */
-private fun opposite(amount: String): String {
+internal fun opposite(amount: String): String {
     if (amount == "") {
         return "'"
     }

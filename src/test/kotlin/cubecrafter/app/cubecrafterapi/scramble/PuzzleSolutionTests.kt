@@ -26,7 +26,7 @@ class PuzzleSolutionTests(
     @EnumSource(Puzzle::class)
     fun `a puzzle is solved, or refused if it has no solver`(puzzle: Puzzle) {
         for (scramble in scrambleService.generate(puzzle, 5)) {
-            if (puzzle.maxSolutionLength != null) {
+            if (puzzle.hasSolver) {
                 val solution = solution(puzzle, scramble)
                 assertTrue(solves(puzzle, scramble, solution), scramble)
             } else {
@@ -34,7 +34,7 @@ class PuzzleSolutionTests(
                 get("solution", puzzle, "scramble" to scramble).andExpect {
                     status { isBadRequest() }
                     jsonPath("$.detail") {
-                        value(containsString("The supported puzzles are 222, 333, pyram, skewb, 333bf, 333fm, 333oh, 333mbf."))
+                        value(containsString("The supported puzzles are 222, 333, 444, pyram, skewb, 333bf, 333fm, 333oh, 444bf, 333mbf."))
                     }
                 }
             }
@@ -49,8 +49,30 @@ class PuzzleSolutionTests(
         assertTrue(solves(Puzzle.THREE, scramble, solution))
     }
 
+    /** The 4x4x4 solver doesn't know turns of three layers or the whole cube, so each of them is tried here. */
     @ParameterizedTest
-    @CsvSource("222, ''", "222, R R'", "333, ''", "333, Rw L'", "333, x y", "pyram, ''", "pyram, u u'", "skewb, ''")
+    @ValueSource(
+        strings = [
+            "R Uw F x", "R Uw F x'", "R Uw F y", "R Uw F y2", "R Uw F z", "R Uw F z'",
+            "R 3Rw U Fw", "R 3Uw' F Rw", "R 3Fw2 U Rw", "R 3Lw U Fw", "R 3Dw' F Rw", "R 3Bw2 U Rw",
+            "Lw D Bw' Dw2 B", "x R y Uw' z2 3Lw' F2 x' Dw", "Rw2' U2' 3Rw2' x2' F",
+        ],
+    )
+    fun `a 4x4x4 is solved however the scramble turns and leaves it`(scramble: String) {
+        val solution = solution(Puzzle.FOUR, scramble)
+        assertTrue(solves(Puzzle.FOUR, scramble, solution), solution)
+    }
+
+    @Test
+    fun `a move the 4x4x4 solver would skip is refused`() {
+        get("solution", Puzzle.FOUR, "scramble" to "R M U").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.detail") { value(containsString("Not a valid 4x4x4 Cube scramble: move 2, M, is unknown")) }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource("222, ''", "222, R R'", "333, ''", "333, Rw L'", "333, x y", "444, ''", "444, Rw Lw'", "444, 3Uw D'", "444bf, x y", "pyram, ''", "pyram, u u'", "skewb, ''")
     fun `a puzzle that is already solved needs no moves`(id: String, scramble: String) {
         assertEquals("", solution(Puzzle.fromId(id)!!, scramble))
     }

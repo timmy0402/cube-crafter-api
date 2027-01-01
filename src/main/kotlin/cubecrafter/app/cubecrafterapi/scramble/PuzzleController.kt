@@ -65,7 +65,7 @@ data class ScrambleResponse(val scramble: String, val images: ImageLinks)
 private fun solvablePuzzleIds(): String {
     val ids = mutableListOf<String>()
     for (puzzle in Puzzle.entries) {
-        if (puzzle.maxSolutionLength != null) {
+        if (puzzle.hasSolver) {
             ids.add(puzzle.id)
         }
     }
@@ -139,14 +139,14 @@ class PuzzleController(
         summary = "Solve a scrambled puzzle",
         description = "Gives a short solution found by a computer: not a human method, and not always the shortest there is. " +
             "It starts from the puzzle as the scramble leaves it, so don't turn a blindfolded scramble back first. " +
-            "Only 2x2x2, 3x3x3, Pyraminx and Skewb events have a solver.",
+            "Only 2x2x2, 3x3x3, 4x4x4, Pyraminx and Skewb events have a solver.",
     )
     fun solution(
         @Parameter(description = "WCA event ID", example = "333") @PathVariable id: String,
         @Parameter(description = "The scramble to solve", example = "R U R' U'") @RequestParam scramble: String,
     ): ResponseEntity<SolutionResponse> {
         val puzzle = findPuzzle(id)
-        if (puzzle.maxSolutionLength == null) {
+        if (!puzzle.hasSolver) {
             throw badRequest("There is no solver for ${puzzle.displayName}. The supported puzzles are $SOLVABLE.")
         }
         checkLength("scramble", scramble, MAX_SCRAMBLE_LENGTH)
